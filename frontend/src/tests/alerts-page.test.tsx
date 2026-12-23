@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import AlertsPage from "../../app/(workspace)/alerts/page";
+import AlertsPage from "../../app/(workspace)/alerts/page.workspace";
 
 const listAlertsMock = vi.fn();
 const patchAlertMock = vi.fn();

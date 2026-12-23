@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { PropsWithChildren } from "react";
+import { type PropsWithChildren, useEffect } from "react";
 
-import { REPOSITORY, WORKSPACE_ENABLED } from "./links";
+import { wakeService } from "./analyze-client";
+import { PUBLIC_API, REPOSITORY, WORKSPACE_ENABLED } from "./links";
 
 const LINKS = [
   { href: "/explore", label: "Explore" },
@@ -25,6 +26,11 @@ export function Mark() {
 
 export function SiteShell({ children }: PropsWithChildren) {
   const pathname = usePathname();
+  useEffect(() => {
+    if (PUBLIC_API.startsWith("http")) {
+      wakeService(PUBLIC_API).catch(() => undefined);
+    }
+  }, []);
   return (
     <div className="site">
       <a className="skip" href="#content">Skip to content</a>

@@ -10,6 +10,31 @@ type Message =
 
 const UNAVAILABLE = "The analysis service is not responding. The ready-made cases under Explore still work.";
 
+const WAKE_LIMIT_MS = 120_000;
+let awake: Promise<void> | null = null;
+
+/**
+ * A free host stops the service when nobody uses it, and starting it takes up to a minute.
+ * Every page calls this, so the service is usually ready before someone asks for an analysis.
+ */
+export function wakeService(api: string): Promise<void> {
+  awake ??= (async () => {
+    const deadline = Date.now() + WAKE_LIMIT_MS;
+    while (Date.now() < deadline) {
+      const ready = await fetch(`${api}/public/health`, { cache: "no-store" }).then((response) => response.ok, () => false);
+      if (ready) {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+    }
+    throw new Error(UNAVAILABLE);
+  })();
+  awake.catch(() => {
+    awake = null;
+  });
+  return awake;
+}
+
 /** The service answers with one JSON object per line: stages first, then a result or an error. */
 export async function requestAnalysis(
   api: string,

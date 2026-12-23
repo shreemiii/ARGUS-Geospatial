@@ -21,7 +21,7 @@
 - **Drag to compare** the two images in natural color, infrared or short-wave light, and zoom in on any outline.
 - **Open the evidence** for a change: size, location, four light measurements before and after, and how confident the detector is.
 - **Play a time-lapse** of up to nine dates and see how greenness and open water moved.
-- **Analyze your own place**, live. Search or click a map, choose two dates, and the result arrives in about ten seconds. No account is needed.
+- **Analyze your own place**, live. Search or click a map, choose two dates, and the result arrives in under a minute. No account is needed.
 - **Keep a watchlist**, share a link to any analysis, and export outlines as GeoJSON or CSV.
 - **Run your own workspace** with accounts, scheduled monitoring, alerts, and road, building, population and land cover context.
 
@@ -110,12 +110,9 @@ npm run dev
 <details>
 <summary><b>Host the public site for free</b></summary>
 
-The public site needs no database. Create two Vercel projects from this repository:
+The public site needs no database. [render.yaml](render.yaml) describes two free Render services: a static website, and the live analysis service it calls. In Render, choose **New > Blueprint** and pick your fork. If Render gives your analysis service a different address, update `NEXT_PUBLIC_ARGUS_PUBLIC_API_URL`.
 
-| Project | Root directory | Setting |
-| --- | --- | --- |
-| Live analysis service | `backend` | none |
-| Website | `frontend` | `NEXT_PUBLIC_ARGUS_PUBLIC_API_URL` = the address of the first project |
+The static site is always on. The analysis service sleeps after 15 quiet minutes and needs about a minute to start again.
 
 </details>
 
