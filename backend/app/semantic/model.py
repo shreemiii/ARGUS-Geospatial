@@ -26,6 +26,10 @@ class SemanticModelLoadError(Exception):
     pass
 
 
+class SemanticModelNotInstalledError(SemanticModelLoadError):
+    """The optional embedding packages are missing. Labels then use spectral evidence only."""
+
+
 @dataclass(slots=True)
 class _ModelHandle:
     model: Any
@@ -58,7 +62,7 @@ def _load_model() -> _ModelHandle:
         import torch.nn.functional as nnf
         from torchgeo.models import ResNet18_Weights, get_model
     except ImportError as exc:
-        raise SemanticModelLoadError("Torch/TorchGeo dependencies are not installed") from exc
+        raise SemanticModelNotInstalledError("Torch/TorchGeo dependencies are not installed") from exc
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
 

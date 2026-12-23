@@ -9,13 +9,13 @@ const config: Config = {
     extend: {
       colors: {
         argus: {
-          bg: "#070b12",
-          panel: "#111a29",
-          panelMuted: "#182438",
-          border: "#2a3850",
-          text: "#e6edf8",
-          muted: "#95a5bf",
-          accent: "#7cadff",
+          bg: "#061229",
+          panel: "#0a1a38",
+          panelMuted: "#0f2650",
+          border: "#28497f",
+          text: "#ebf4fd",
+          muted: "#b9cbe4",
+          accent: "#e8c26a",
           good: "#4fd495",
           warn: "#edbf65",
           danger: "#ff7f7f",

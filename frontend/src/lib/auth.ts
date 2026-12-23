@@ -1,7 +1,7 @@
 export const DEFAULT_AUTH_REDIRECT_PATH = "/monitors";
 
 const PUBLIC_EXACT_PATHS = new Set(["/", "/sign-in", "/register"]);
-const PUBLIC_PREFIXES = ["/explore"];
+const PUBLIC_PREFIXES = ["/explore", "/analyze", "/method", "/live"];
 const PROTECTED_PREFIXES = ["/monitors", "/monitor", "/runs", "/events", "/account", "/alerts", "/jobs", "/admin"];
 
 export function isProtectedRoute(pathname: string): boolean {

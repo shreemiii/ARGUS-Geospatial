@@ -1,185 +1,154 @@
 # ARGUS
 
-**Autonomous Geospatial Intelligence Platform**
+**See what changed, anywhere on Earth.** Pick a place and two dates. ARGUS finds two clear satellite images, outlines everything that changed between them, and shows the measurements behind each outline.
 
-ARGUS monitors geographic areas using real satellite imagery, detects temporal change, converts detections into GIS events, enriches them with infrastructure/population/land-cover context, and runs observation-driven monitoring workflows.
+<!-- live-links -->
 
-[Architecture](#architecture) · [Local Setup](#local-development) · [API](#api) · [Testing](#testing)
+![The ARGUS home page: a turning globe with ten marked case studies](docs/images/home.jpg)
 
-| Status Area | Current State |
+## Who it is for
+
+| If you work in | You can use ARGUS to |
 | --- | --- |
-| Backend | Operational |
-| Async monitoring (Redis + Celery) | Operational |
-| Frontend | Operational |
+| Insurance and disaster response | Measure the burned or flooded area after an event, before anyone reaches the site |
+| Construction and real estate | Follow a building site from orbit and see when ground was broken |
+| Water and agriculture | Track how far a reservoir has shrunk, or where fields were cleared |
+| Environment and research | Find forest loss, and export the outlines to any mapping tool |
 
-## What ARGUS Does
+## What you can do
 
-ARGUS runs an end-to-end geospatial workflow:
+- **Explore ten real cases**, including the Lahaina fire, the Kakhovka dam breach, Lake Mead's decline and the building of Giga Texas. Each fact links to its source.
+- **Drag to compare** the two images in natural color, infrared or short-wave light, and zoom in on any outline.
+- **Open the evidence** for a change: size, location, four light measurements before and after, and how confident the detector is.
+- **Play a time-lapse** of up to nine dates and see how greenness and open water moved.
+- **Analyze your own place**, live. Search or click a map, choose two dates, and the result arrives in about ten seconds. No account is needed.
+- **Keep a watchlist**, share a link to any analysis, and export outlines as GeoJSON or CSV.
+- **Run your own workspace** with accounts, scheduled monitoring, alerts, and road, building, population and land cover context.
 
-AOI → satellite discovery → preprocessing → temporal analysis → GIS event generation → semantic change interpretation → contextual spatial analysis → exposure intelligence → asynchronous monitoring.
+| Evidence for one change | Time-lapse |
+| --- | --- |
+| ![A change at Giga Texas with its measurements](docs/images/giga-texas.jpg) | ![Nine dates of the same site](docs/images/time-lapse.jpg) |
+| **Live analysis** | **Water lost at Lake Mead** |
+| ![A live analysis of Paradise, California](docs/images/analyze.jpg) | ![Before and after at Lake Mead](docs/images/lake-mead.jpg) |
 
-## Core Capabilities
+## How it works
 
-- Sentinel-2 observation discovery through Microsoft Planetary Computer STAC.
-- AOI-aware raster preparation with cloud/validity masking.
-- Temporal spectral + NDVI change analysis over prepared observations.
-- Raster-to-vector ChangeEvent generation in PostGIS.
-- Semantic ChangeEvent interpretation using event-local spectral evidence plus pretrained remote-sensing embeddings.
-- OSM-based contextual enrichment (roads, buildings, waterways, administrative context).
-- Census-based population exposure estimation (areal-weighted).
-- ESA WorldCover-based land-cover exposure summarization.
-- Environmental/protected-area contextual overlap and proximity analysis.
-- Redis + Celery-backed asynchronous monitor runs and scheduler scans.
-- Cookie/JWT authentication with CSRF protection, ownership enforcement, quota controls, and persisted alerts.
-- Idempotent persistence patterns across observations, preparation, analyses, events, and enrichment records.
+```mermaid
+flowchart LR
+    A[Place and two dates] --> B[Find the clearest<br/>Sentinel-2 scenes]
+    B --> C[Read six light bands<br/>and mask clouds]
+    C --> D[Score every<br/>10 m pixel]
+    D --> E[Outline the<br/>changed areas]
+    E --> F[Name each change<br/>from its light]
+    F --> G[Map, evidence,<br/>exports]
+```
 
-## Architecture
+1. **Images.** Sentinel-2 passes over most land every few days. ARGUS searches Microsoft's Planetary Computer and takes the clearest scene in each window that covers the whole area.
+2. **Clean data.** Clouds, shadows and snow are masked. In 2022 the satellite's data format changed, so ARGUS corrects for that. Without the correction, every comparison across 2022 looks like a change.
+3. **Detection.** Each pixel gets a score from how much its color and greenness moved. Open water on both dates is left out, because sun glint on waves is not a change.
+4. **Names.** Four standard measurements (NDVI, NDWI, NDBI and NBR) decide between vegetation, water, bare ground and built area. If they disagree, ARGUS says it is uncertain.
+
+The full workspace adds a queue of background jobs, PostGIS storage and a scheduler:
 
 ```mermaid
 flowchart TD
-    user[User / API Client] --> api[FastAPI]
+    web[Next.js site and workspace] --> api[FastAPI]
     api --> db[(PostgreSQL + PostGIS)]
-
     api --> redis[(Redis)]
-    redis --> worker[Celery Worker]
-
-    worker --> stac[Planetary Computer STAC]
-    worker --> prep[Raster Preprocessing]
-    prep --> analysis[ChangeAnalysis]
-    analysis --> events[ChangeEvents]
-    events --> enrich[Spatial Enrichment\n(Context + Exposure)]
-    enrich --> db
-
-    scheduler[Celery Beat Scheduler] --> due[Due Monitor Scan]
-    due --> redis
+    beat[Celery scheduler] --> redis
+    redis --> worker[Celery worker]
+    worker --> stac[Planetary Computer]
+    worker --> osm[OpenStreetMap, Census, WorldCover]
+    worker --> db
 ```
 
-## Processing Pipeline
+## Run it yourself
 
-1. A Monitor AOI is validated and stored in PostGIS.
-2. ARGUS queries Sentinel-2 STAC metadata intersecting the AOI and date window.
-3. Selected observations are prepared into aligned multispectral analysis artifacts.
-4. Before/after prepared observations are compared to produce a change score and change mask.
-5. Raster change regions are vectorized into ChangeEvents.
-6. ChangeEvents are semantically interpreted into observable land-surface transition labels.
-7. ChangeEvents are enriched against stored contextual geospatial layers.
-8. Exposure summaries are computed and persisted for downstream retrieval APIs.
-9. Manual or scheduled monitor runs orchestrate the above asynchronously via Celery.
-
-## Technology Stack
-
-| Area | Stack |
-| --- | --- |
-| Backend | Python 3.11, FastAPI, Pydantic v2 |
-| Geospatial | PostGIS, Shapely, GeoAlchemy2, PyProj |
-| Satellite / Remote Sensing | Microsoft Planetary Computer STAC, pystac-client, rasterio |
-| Database | PostgreSQL 16 + PostGIS 3.4, SQLAlchemy 2.x, Alembic |
-| Async Infrastructure | Redis 7, Celery 5 |
-| Frontend | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS, MapLibre GL JS, TanStack Query |
-
-## Example Real Validation
-
-Latest local validation snapshot (September 14, 2026):
-
-- `434` backend tests passed with `python -m pytest -q`.
-- `68` frontend tests passed with `npm run test`.
-- Frontend quality gates passed: `npm run lint`, `npm run typecheck`, `npm run build`.
-- FastAPI health checks validated: `/`, `/health`, `/ready`, `/worker/health`.
-
-These are local development checks, not production benchmarks.
-
-## Data Sources
-
-- Microsoft Planetary Computer (STAC APIs)
-- Sentinel-2 L2A catalog items
-- OpenStreetMap context features
-- U.S. Census Bureau population datasets
-- ESA WorldCover land-cover datasets
-
-Attribution:
-
-- © OpenStreetMap contributors
-- Source: U.S. Census Bureau
-- Contains modified Copernicus Sentinel data
-
-## Local Development
-
-From `W:\Projects\Argus`:
+You need [Docker](https://docs.docker.com/get-docker/). No keys, accounts or paid services.
 
 ```bash
+git clone https://github.com/shreemiii/ARGUS-Geospatial.git
+cd ARGUS-Geospatial
+docker compose up --build
+```
+
+Open http://localhost:3000. The workspace is at http://localhost:3000/monitors, and the API reference is at http://localhost:8000/docs.
+
+<details>
+<summary><b>Develop without rebuilding containers</b></summary>
+
+You need Python 3.11 or newer and Node 22.
+
+```bash
+cp .env.example .env
 docker compose up -d db redis
-docker compose up -d worker scheduler
+
+cd backend
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+alembic upgrade head
+uvicorn app.main:app --reload
 ```
 
-From `W:\Projects\Argus\backend` (API):
+In a second terminal, from `backend`, start the worker:
 
 ```bash
-C:\Users\shree\AppData\Local\Programs\Python\Python311\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+celery -A app.tasks.celery_app:celery_app worker --pool=solo -Q monitoring
 ```
 
-From `W:\Projects\Argus\frontend` (UI):
+In a third terminal, from `frontend`:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Frontend routes (canonical): `/`, `/explore`, `/explore/[caseId]`, `/monitors`, `/monitors/new`, `/monitors/[monitorId]`, `/events`, `/runs`.
+`pip install -e ".[semantic]"` adds an optional neural network that compares image patches. It is several gigabytes, and ARGUS works without it.
 
-Legacy aliases `/monitor` and `/monitor/[monitorId]` redirect to the canonical `/monitors*` routes.
+</details>
 
-Stop services:
+<details>
+<summary><b>Host the public site for free</b></summary>
 
-```bash
-docker compose down
-```
+The public site needs no database. Create two Vercel projects from this repository:
 
-## API
+| Project | Root directory | Setting |
+| --- | --- | --- |
+| Live analysis service | `backend` | none |
+| Website | `frontend` | `NEXT_PUBLIC_ARGUS_PUBLIC_API_URL` = the address of the first project |
 
-Major endpoint groups:
+</details>
 
-- Monitor management and AOI operations.
-- Satellite observations (search, persist, list, detail).
-- Observation preparation and prepared artifact metadata retrieval.
-- Change analyses and ChangeEvent retrieval.
-- Context refresh/list/summary and impact endpoints.
-- Population/land-cover/environment exposure endpoints.
-- Async monitor runs, schedules, and job status endpoints.
-
-## Testing
-
-Primary command:
+## Tests
 
 ```bash
-C:\Users\shree\AppData\Local\Programs\Python\Python311\python.exe -m pytest -q
+cd backend && python -m pytest -q
+cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 ```
 
-Platform-neutral alternative:
+There are 466 backend tests and 82 frontend tests. GitHub runs all of them on every pull request.
 
-```bash
-python -m pytest -q
-```
+## Built with
 
-Latest confirmed result: `434 passed`.
+| Part | Tools |
+| --- | --- |
+| Imagery | Sentinel-2, Planetary Computer STAC, rasterio, NumPy, Shapely, PyProj |
+| Backend | Python, FastAPI, SQLAlchemy, PostgreSQL, PostGIS, Redis, Celery |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS, MapLibre GL |
+| Delivery | Docker Compose, GitHub Actions, Vercel |
 
-## Limitations
+More detail: [backend and API](backend/README.md) and [frontend](frontend/README.md).
 
-- Optical imagery is affected by clouds, haze, and shadows.
-- Monitoring depends on source imagery availability and latency.
-- Current change scoring is heuristic evidence, not a calibrated probability.
-- Population exposure is areal-weighted estimation, not person-level truth.
-- Spatial overlap indicates geographic relationship, not proven damage or causation.
-- Environmental overlap does not by itself prove ecological harm.
-- ARGUS is observation-driven rather than true continuous real-time monitoring.
+## Limits
 
-## Roadmap
+- A pixel covers 10 by 10 meters. ARGUS sees buildings and fields, not cars or people.
+- It shows that a surface changed, not why. The stories in the case studies come from the linked sources.
+- Seasons change plants. Compare the same month in different years.
+- Clouds can hide a place for weeks.
+- Confidence describes how strong the evidence is. It is not a probability.
 
-Planned next steps:
+## Data and credits
 
-- Curated public Explore showcase datasets (precomputed).
-- Cloud deployment.
-- Known-event evaluation workflows.
-- Performance benchmarking.
-- Optional stronger semantic/ML models.
+Contains modified Copernicus Sentinel data, served by Microsoft Planetary Computer. Map images by [EOX Sentinel-2 cloudless](https://s2maps.eu) and NASA Blue Marble. Labels © [OpenMapTiles](https://openmaptiles.org), data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Population: U.S. Census Bureau. Land cover: ESA WorldCover.
 
-Roadmap items are planned work, not currently complete features.
+Licensed under the terms in [LICENSE](LICENSE).

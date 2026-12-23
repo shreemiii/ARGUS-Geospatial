@@ -1,0 +1,229 @@
+[
+ {
+  "id": "lake-mead",
+  "title": "Lake Mead's vanishing arm",
+  "place": "Overton Arm, Nevada, USA",
+  "theme": "Water",
+  "center": [
+   -114.37,
+   36.4
+  ],
+  "size_km": 12,
+  "headline": "A bay of the largest US reservoir turns to dry ground in three years.",
+  "context": "In July 2022 Lake Mead stood at its lowest level since April 1937, when it was first being filled. It held 27 percent of its capacity.",
+  "source": {
+   "label": "NASA Earth Observatory",
+   "url": "https://science.nasa.gov/earth/earth-observatory/lake-mead-keeps-dropping-150111"
+  },
+  "before_date": "2019-08-29T18:19:21.024000+00:00",
+  "after_date": "2022-07-04T18:19:31.024000+00:00",
+  "changed_area_m2": 13625500.0,
+  "changed_fraction": 0.09616,
+  "event_count": 6,
+  "frame_count": 8
+ },
+ {
+  "id": "lahaina",
+  "title": "Lahaina after the fire",
+  "place": "Maui, Hawaii, USA",
+  "theme": "Fire",
+  "center": [
+   -156.668,
+   20.878
+  ],
+  "size_km": 6,
+  "headline": "The burn scar runs from the hills through the town to the sea.",
+  "context": "The fire of August 8, 2023 burned about 2,170 acres. An estimated 2,207 structures were damaged or destroyed.",
+  "source": {
+   "label": "County of Maui",
+   "url": "https://www.mauicounty.gov/CivicAlerts.aspx?aid=12683"
+  },
+  "before_date": "2023-07-24T21:09:31.024000+00:00",
+  "after_date": "2023-10-07T21:09:19.024000+00:00",
+  "changed_area_m2": 7687600.0,
+  "changed_fraction": 0.21508,
+  "event_count": 36,
+  "frame_count": 8
+ },
+ {
+  "id": "kakhovka",
+  "title": "A reservoir empties",
+  "place": "Kakhovka Reservoir at Nikopol, Ukraine",
+  "theme": "Water",
+  "center": [
+   34.45,
+   47.52
+  ],
+  "size_km": 11,
+  "headline": "Open water becomes a web of old river channels within weeks.",
+  "context": "The Kakhovka Dam was breached on June 6, 2023. By June 18, roughly 75 percent of the water in the reservoir had drained.",
+  "source": {
+   "label": "NASA Earth Observatory",
+   "url": "https://science.nasa.gov/earth/earth-observatory/canals-in-ukraine-are-drying-up-151622/"
+  },
+  "before_date": "2022-08-07T08:45:59.024000+00:00",
+  "after_date": "2023-08-17T08:46:01.024000+00:00",
+  "changed_area_m2": 62225000.0,
+  "changed_fraction": 0.51484,
+  "event_count": 29,
+  "frame_count": 7
+ },
+ {
+  "id": "palisades",
+  "title": "The Palisades burn scar",
+  "place": "Los Angeles, California, USA",
+  "theme": "Fire",
+  "center": [
+   -118.545,
+   34.065
+  ],
+  "size_km": 10,
+  "headline": "Green coastal hills, bare five days after the fire began.",
+  "context": "The Palisades Fire started on January 7, 2025. It burned 23,448 acres and destroyed more than 6,800 structures.",
+  "source": {
+   "label": "CAL FIRE",
+   "url": "https://www.fire.ca.gov/incidents/2025/1/7/palisades-fire"
+  },
+  "before_date": "2024-11-08T18:34:59.024000+00:00",
+  "after_date": "2025-01-12T18:37:31.024000+00:00",
+  "changed_area_m2": 46195200.0,
+  "changed_fraction": 0.4635,
+  "event_count": 40,
+  "frame_count": 6
+ },
+ {
+  "id": "giga-texas",
+  "title": "A factory in two years",
+  "place": "Austin, Texas, USA",
+  "theme": "Construction",
+  "center": [
+   -97.617,
+   30.222
+  ],
+  "size_km": 5,
+  "headline": "River farmland becomes one of the largest factories in the world.",
+  "context": "Construction of Tesla's Gigafactory Texas began in July 2020. The opening event was held on April 7, 2022.",
+  "source": {
+   "label": "Wikipedia",
+   "url": "https://en.wikipedia.org/wiki/Gigafactory_Texas"
+  },
+  "before_date": "2020-03-05T17:11:51.024000+00:00",
+  "after_date": "2022-04-01T16:58:51.024000+00:00",
+  "changed_area_m2": 4532800.0,
+  "changed_fraction": 0.18294,
+  "event_count": 43,
+  "frame_count": 9
+ },
+ {
+  "id": "charlotte-airport",
+  "title": "Charlotte's fourth runway",
+  "place": "Charlotte Douglas Airport, North Carolina, USA",
+  "theme": "Construction",
+  "center": [
+   -80.95,
+   35.21
+  ],
+  "size_km": 6,
+  "headline": "A 10,000-foot strip of red clay appears between two runways.",
+  "context": "The airport broke ground on its fourth parallel runway in June 2023. It is planned to open in fall 2027.",
+  "source": {
+   "label": "Charlotte Douglas International Airport",
+   "url": "https://www.cltairport.com/news/press-releases/item/faa-commits-usd290-million-for-fourth-parallel-runway/"
+  },
+  "before_date": "2022-10-05T16:01:19.024000+00:00",
+  "after_date": "2025-09-09T15:58:19.024000+00:00",
+  "changed_area_m2": 4243800.0,
+  "changed_fraction": 0.11833,
+  "event_count": 50,
+  "frame_count": 7
+ },
+ {
+  "id": "derna",
+  "title": "The flood path through Derna",
+  "place": "Derna, Libya",
+  "theme": "Flood",
+  "center": [
+   22.64,
+   32.76
+  ],
+  "size_km": 5,
+  "headline": "A river valley is stripped of its trees from the hills to the harbor.",
+  "context": "Two dams above the city failed on the night of September 10 to 11, 2023, after extreme rain from Storm Daniel.",
+  "source": {
+   "label": "World Bank, EU and UN",
+   "url": "https://www.worldbank.org/en/news/press-release/2024/01/24/joint-world-bank-eu-un-report-assesses-damages-caused-by-catastrophic-flooding-in-libya"
+  },
+  "before_date": "2023-08-23T09:06:01.024000+00:00",
+  "after_date": "2023-09-22T09:07:01.024000+00:00",
+  "changed_area_m2": 1312100.0,
+  "changed_fraction": 0.05265,
+  "event_count": 65,
+  "frame_count": 7
+ },
+ {
+  "id": "egypt-capital",
+  "title": "A capital rises from the desert",
+  "place": "New Administrative Capital, Egypt",
+  "theme": "Construction",
+  "center": [
+   31.76,
+   30.01
+  ],
+  "size_km": 12,
+  "headline": "Six years take empty sand to boulevards, parks and towers.",
+  "context": "Egypt announced its new capital in 2015, about 45 kilometers east of Cairo. ARGUS is least certain here: sand and concrete look alike to these sensors, so it mostly picks up the parks.",
+  "source": {
+   "label": "NASA Earth Observatory",
+   "url": "https://science.nasa.gov/earth/earth-observatory/constructing-egypts-new-capital-153237/"
+  },
+  "before_date": "2017-07-03T08:30:11.026000+00:00",
+  "after_date": "2023-06-27T08:26:09.024000+00:00",
+  "changed_area_m2": 12321300.0,
+  "changed_fraction": 0.08593,
+  "event_count": 62,
+  "frame_count": 9
+ },
+ {
+  "id": "apui",
+  "title": "Rainforest to pasture",
+  "place": "Apuí, Amazonas, Brazil",
+  "theme": "Forest",
+  "center": [
+   -59.95,
+   -7.25
+  ],
+  "size_km": 12,
+  "headline": "New clearings open along the Trans-Amazonian Highway.",
+  "context": "In the first half of 2023, Apuí and three neighboring municipalities accounted for nearly 60 percent of the deforestation alerts in the state of Amazonas.",
+  "source": {
+   "label": "Mongabay",
+   "url": "https://news.mongabay.com/2023/07/in-brazils-amazon-a-new-deforestation-frontier-threatens-protected-lands/"
+  },
+  "before_date": "2018-06-27T14:20:41.024000+00:00",
+  "after_date": "2023-07-21T14:17:11.024000+00:00",
+  "changed_area_m2": 27140400.0,
+  "changed_fraction": 0.18933,
+  "event_count": 134,
+  "frame_count": 8
+ },
+ {
+  "id": "phoenix-control",
+  "title": "A quiet year",
+  "place": "West Phoenix, Arizona, USA",
+  "theme": "Control",
+  "center": [
+   -112.1,
+   33.5
+  ],
+  "size_km": 6,
+  "headline": "A control: an ordinary neighborhood where ARGUS should find almost nothing.",
+  "context": "A detector that always finds something is not useful. This area was picked because no major event is known here, and it is analyzed with the same settings as every other case.",
+  "source": null,
+  "before_date": "2023-05-27T18:09:21.024000+00:00",
+  "after_date": "2024-05-26T18:09:19.024000+00:00",
+  "changed_area_m2": 315100.0,
+  "changed_fraction": 0.00878,
+  "event_count": 19,
+  "frame_count": 4
+ }
+]

@@ -25,6 +25,7 @@ PUBLIC_EXACT_PATHS = {
 PUBLIC_PREFIXES = (
     "/auth",
     "/explore",
+    "/public/",
 )
 MONITOR_PATH_PATTERN = re.compile(r"^/monitors/([0-9a-fA-F-]{36})(?:/|$)")
 JOB_PATH_PATTERN = re.compile(r"^/jobs/([0-9a-fA-F-]{36})(?:/|$)")

@@ -4,9 +4,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import clsx from "clsx";
 import type { FeatureCollection as GeoJsonFeatureCollection, Geometry } from "geojson";
-import * as maplibregl from "maplibre-gl";
+import * as maplibregl from "@/lib/maplibre";
 import type { LngLatBoundsLike, Map } from "maplibre-gl";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { formatArea, formatPercent } from "@/lib/format";
 import { bboxFromGeometry } from "@/lib/map";
@@ -125,6 +125,87 @@ function toBounds(bbox: [number, number, number, number]): LngLatBoundsLike {
   ];
 }
 
+type MapState = {
+  monitorCollection: GeoJsonFeatureCollection;
+  eventsCollection: GeoJsonFeatureCollection;
+  selectedEventId?: string | null;
+  eventColorMode: "severity" | "semantic";
+  showEvents: boolean;
+  showMonitor: boolean;
+};
+
+const EMPTY: GeoJsonFeatureCollection = { type: "FeatureCollection", features: [] };
+
+function addLayers(map: Map) {
+  map.addSource(MONITOR_SOURCE_ID, { type: "geojson", data: EMPTY });
+  map.addSource(EVENTS_SOURCE_ID, { type: "geojson", data: EMPTY });
+  map.addLayer({ id: "monitor-fill", type: "fill", source: MONITOR_SOURCE_ID, paint: { "fill-color": "#9fd0f8", "fill-opacity": 0.12 } });
+  map.addLayer({
+    id: "monitor-outline",
+    type: "line",
+    source: MONITOR_SOURCE_ID,
+    paint: { "line-color": "#e8c26a", "line-width": 1.7, "line-opacity": 0.9 },
+  });
+  map.addLayer({ id: "events-fill", type: "fill", source: EVENTS_SOURCE_ID });
+  map.addLayer({
+    id: "events-selected-fill",
+    type: "fill",
+    source: EVENTS_SOURCE_ID,
+    paint: { "fill-color": "#9fd0f8", "fill-opacity": 0.32 },
+  });
+  map.addLayer({
+    id: "events-outline",
+    type: "line",
+    source: EVENTS_SOURCE_ID,
+    paint: { "line-color": "rgba(245, 249, 255, 0.82)", "line-width": 1 },
+  });
+  map.addLayer({
+    id: "events-selected",
+    type: "line",
+    source: EVENTS_SOURCE_ID,
+    paint: { "line-color": "#ffffff", "line-width": 3.5, "line-opacity": 0.95 },
+  });
+}
+
+function applyState(map: Map, state: MapState) {
+  (map.getSource(MONITOR_SOURCE_ID) as maplibregl.GeoJSONSource).setData(state.monitorCollection);
+  (map.getSource(EVENTS_SOURCE_ID) as maplibregl.GeoJSONSource).setData(state.eventsCollection);
+
+  const isSelected: maplibregl.FilterSpecification = ["==", ["get", "id"], state.selectedEventId ?? ""];
+  map.setFilter("events-selected", isSelected);
+  map.setFilter("events-selected-fill", isSelected);
+  map.setPaintProperty("events-fill", "fill-color", eventFillColorExpression(state.eventColorMode));
+  map.setPaintProperty("events-fill", "fill-opacity", state.selectedEventId ? 0.15 : 0.3);
+  map.setPaintProperty("events-outline", "line-opacity", state.selectedEventId ? 0.5 : 0.75);
+
+  for (const id of ["monitor-fill", "monitor-outline"]) {
+    map.setLayoutProperty(id, "visibility", state.showMonitor ? "visible" : "none");
+  }
+  for (const id of ["events-fill", "events-selected-fill", "events-outline", "events-selected"]) {
+    map.setLayoutProperty(id, "visibility", state.showEvents ? "visible" : "none");
+  }
+}
+
+function popupContent(props: Record<string, unknown>): HTMLElement {
+  const percent = (value: unknown) => (value !== undefined && Number.isFinite(Number(value)) ? formatPercent(Number(value) * 100, 1) : "—");
+  const area = Number(props.area_m2);
+  const rows = [
+    `Event ${String(props.id ?? "unknown").slice(0, 8)}`,
+    `Severity: ${String(props.severity ?? "—")}`,
+    `Label: ${String(props.semantic_label ?? "—").replaceAll("_", " ")}`,
+    `Label confidence: ${percent(props.semantic_confidence)}`,
+    `Confidence: ${percent(props.confidence)}`,
+    `Area: ${Number.isFinite(area) ? formatArea(area) : "—"}`,
+  ];
+  const root = document.createElement("div");
+  for (const text of rows) {
+    const line = document.createElement("div");
+    line.textContent = text;
+    root.append(line);
+  }
+  return root;
+}
+
 export function ArgusMap({
   monitor,
   events = [],
@@ -144,23 +225,35 @@ export function ArgusMap({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<Map | null>(null);
-  const popupRef = useRef<maplibregl.Popup | null>(null);
 
   const monitorCollection = useMemo(() => buildMonitorGeoJson(monitor), [monitor]);
   const eventsCollection = useMemo(() => buildEventsGeoJson(events), [events]);
 
+  // The map is created once. Everything that can change afterwards is read from here, so that
+  // selecting an event updates the layers and does not reload the whole map.
+  const latest = useRef({ monitorCollection, eventsCollection, selectedEventId, eventColorMode, showEvents, showMonitor, onSelectEvent });
+  const startRef = useRef({ center: initialCenter, zoom: initialZoom });
+  const [ready, setReady] = useState(false);
+
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) {
+    latest.current = { monitorCollection, eventsCollection, selectedEventId, eventColorMode, showEvents, showMonitor, onSelectEvent };
+    if (ready && mapRef.current) {
+      applyState(mapRef.current, latest.current);
+    }
+  }, [ready, eventColorMode, eventsCollection, monitorCollection, onSelectEvent, selectedEventId, showEvents, showMonitor]);
+
+  useEffect(() => {
+    if (!containerRef.current) {
       return;
     }
 
     const reduceMotion = prefersReducedMotion();
-
+    const { center, zoom } = startRef.current;
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: MAP_STYLE,
-      center: initialCenter,
-      zoom: initialZoom,
+      center,
+      zoom,
       bearing: ambientMotion ? -4 : 0,
       pitch: ambientMotion ? 22 : 0,
       dragRotate: interactive,
@@ -170,6 +263,8 @@ export function ArgusMap({
       touchZoomRotate: interactive,
       attributionControl: {},
     });
+    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
+    mapRef.current = map;
 
     if (interactive) {
       map.addControl(new maplibregl.NavigationControl(), "top-right");
@@ -180,10 +275,8 @@ export function ArgusMap({
       let tick = 0;
       ambientTimer = window.setInterval(() => {
         tick += 1;
-        const nextLng = initialCenter[0] + Math.sin(tick / 2.2) * 5.5;
-        const nextLat = initialCenter[1] + Math.cos(tick / 2.8) * 1.8;
         map.easeTo({
-          center: [nextLng, nextLat],
+          center: [center[0] + Math.sin(tick / 2.2) * 5.5, center[1] + Math.cos(tick / 2.8) * 1.8],
           bearing: -4 + Math.sin(tick / 2.4) * 3,
           duration: motionDuration(3200, 0, reduceMotion),
           essential: true,
@@ -191,210 +284,48 @@ export function ArgusMap({
       }, 3600);
     }
 
+    // MapLibre skips the first size change it sees, which is the one that happens when a
+    // resizable panel gets its real width.
+    const observer = new ResizeObserver(() => map.resize());
+    observer.observe(containerRef.current);
+
     map.on("load", () => {
-      map.addSource(MONITOR_SOURCE_ID, {
-        type: "geojson",
-        data: monitorCollection,
-      });
+      addLayers(map);
+      setReady(true);
+    });
 
-      map.addLayer({
-        id: "monitor-fill",
-        type: "fill",
-        source: MONITOR_SOURCE_ID,
-        paint: {
-          "fill-color": "#7cadff",
-          "fill-opacity": 0.12,
-        },
-      });
-
-      map.addLayer({
-        id: "monitor-outline",
-        type: "line",
-        source: MONITOR_SOURCE_ID,
-        paint: {
-          "line-color": "#a9c8ff",
-          "line-width": 1.7,
-          "line-opacity": 0.9,
-        },
-      });
-
-      map.addSource(EVENTS_SOURCE_ID, {
-        type: "geojson",
-        data: eventsCollection,
-      });
-
-      map.addLayer({
-        id: "events-fill",
-        type: "fill",
-        source: EVENTS_SOURCE_ID,
-        paint: {
-          "fill-color": eventFillColorExpression(eventColorMode),
-          "fill-opacity": selectedEventId ? 0.15 : 0.3,
-        },
-      });
-
-      map.addLayer({
-        id: "events-selected-fill",
-        type: "fill",
-        source: EVENTS_SOURCE_ID,
-        filter: ["==", ["get", "id"], selectedEventId ?? ""],
-        paint: {
-          "fill-color": "#9fc2ff",
-          "fill-opacity": 0.32,
-        },
-      });
-
-      map.addLayer({
-        id: "events-outline",
-        type: "line",
-        source: EVENTS_SOURCE_ID,
-        paint: {
-          "line-color": "rgba(245, 249, 255, 0.82)",
-          "line-width": 1,
-          "line-opacity": selectedEventId ? 0.5 : 0.75,
-        },
-      });
-
-      map.addLayer({
-        id: "events-selected",
-        type: "line",
-        source: EVENTS_SOURCE_ID,
-        filter: ["==", ["get", "id"], selectedEventId ?? ""],
-        paint: {
-          "line-color": "#dbe9ff",
-          "line-width": 3.5,
-          "line-opacity": 0.95,
-        },
-      });
-
-      const setVisibility = (layerId: string, visible: boolean) => {
-        if (map.getLayer(layerId)) {
-          map.setLayoutProperty(layerId, "visibility", visible ? "visible" : "none");
-        }
-      };
-
-      setVisibility("monitor-fill", showMonitor);
-      setVisibility("monitor-outline", showMonitor);
-      setVisibility("events-fill", showEvents);
-      setVisibility("events-selected-fill", showEvents);
-      setVisibility("events-outline", showEvents);
-      setVisibility("events-selected", showEvents);
-
-      if (showEvents) {
-        map.on("click", "events-fill", (ev: any) => {
-          const feature = ev.features?.[0];
-          const eventId = feature?.properties?.id;
-          if (typeof eventId === "string" && onSelectEvent) {
-            onSelectEvent(eventId);
-          }
-        });
-
-        map.on("mousemove", "events-fill", (ev: any) => {
-          map.getCanvas().style.cursor = "pointer";
-          const feature = ev.features?.[0];
-          const props = feature?.properties;
-          if (!props) {
-            return;
-          }
-
-          const eventId = typeof props.id === "string" ? props.id : "unknown";
-          const severity = typeof props.severity === "string" ? props.severity : "—";
-          const semanticLabel = typeof props.semantic_label === "string" ? props.semantic_label : "—";
-          const semanticConfidence = Number(props.semantic_confidence);
-          const confidence = Number(props.confidence);
-          const areaM2 = Number(props.area_m2);
-
-          const html = `
-            <div style="font-size:12px;line-height:1.4">
-              <div style="font-weight:600">Event ${eventId.slice(0, 8)}</div>
-              <div>Severity: ${severity}</div>
-              <div>Semantic: ${semanticLabel}</div>
-              <div>Semantic confidence: ${Number.isFinite(semanticConfidence) ? formatPercent(semanticConfidence * 100, 1) : "—"}</div>
-              <div>Confidence: ${Number.isFinite(confidence) ? formatPercent(confidence * 100, 1) : "—"}</div>
-              <div>Area: ${Number.isFinite(areaM2) ? formatArea(areaM2) : "—"}</div>
-            </div>
-          `;
-
-          if (!popupRef.current) {
-            popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
-          }
-
-          popupRef.current.setLngLat(ev.lngLat).setHTML(html).addTo(map);
-        });
-
-        map.on("mouseleave", "events-fill", () => {
-          map.getCanvas().style.cursor = "";
-          popupRef.current?.remove();
-        });
+    map.on("click", "events-fill", (ev) => {
+      const eventId: unknown = ev.features?.[0]?.properties?.id;
+      if (typeof eventId === "string") {
+        latest.current.onSelectEvent?.(eventId);
       }
     });
 
-    mapRef.current = map;
+    map.on("mousemove", "events-fill", (ev) => {
+      const props = ev.features?.[0]?.properties;
+      if (!props) {
+        return;
+      }
+      map.getCanvas().style.cursor = "pointer";
+      popup.setLngLat(ev.lngLat).setDOMContent(popupContent(props)).addTo(map);
+    });
+
+    map.on("mouseleave", "events-fill", () => {
+      map.getCanvas().style.cursor = "";
+      popup.remove();
+    });
 
     return () => {
-      popupRef.current?.remove();
-      popupRef.current = null;
       if (ambientTimer !== null) {
         window.clearInterval(ambientTimer);
       }
+      observer.disconnect();
+      popup.remove();
       map.remove();
       mapRef.current = null;
+      setReady(false);
     };
-  }, [
-    ambientMotion,
-    eventColorMode,
-    eventsCollection,
-    fitOnSelection,
-    initialCenter,
-    initialZoom,
-    interactive,
-    monitorCollection,
-    onSelectEvent,
-    selectedEventId,
-    showEvents,
-    showMonitor,
-  ]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) {
-      return;
-    }
-
-    const source = map.getSource(MONITOR_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
-    source?.setData(monitorCollection as never);
-
-    const eventSource = map.getSource(EVENTS_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
-    eventSource?.setData(eventsCollection as never);
-
-    if (map.getLayer("events-selected")) {
-      map.setFilter("events-selected", ["==", ["get", "id"], selectedEventId ?? ""]);
-    }
-    if (map.getLayer("events-selected-fill")) {
-      map.setFilter("events-selected-fill", ["==", ["get", "id"], selectedEventId ?? ""]);
-    }
-
-    if (map.getLayer("events-fill")) {
-      map.setPaintProperty("events-fill", "fill-color", eventFillColorExpression(eventColorMode));
-      map.setPaintProperty("events-fill", "fill-opacity", selectedEventId ? 0.15 : 0.3);
-    }
-    if (map.getLayer("events-outline")) {
-      map.setPaintProperty("events-outline", "line-opacity", selectedEventId ? 0.5 : 0.75);
-    }
-
-    const setVisibility = (layerId: string, visible: boolean) => {
-      if (map.getLayer(layerId)) {
-        map.setLayoutProperty(layerId, "visibility", visible ? "visible" : "none");
-      }
-    };
-
-    setVisibility("monitor-fill", showMonitor);
-    setVisibility("monitor-outline", showMonitor);
-    setVisibility("events-fill", showEvents);
-    setVisibility("events-selected-fill", showEvents);
-    setVisibility("events-outline", showEvents);
-    setVisibility("events-selected", showEvents);
-  }, [eventColorMode, eventsCollection, monitorCollection, selectedEventId, showEvents, showMonitor]);
+  }, [ambientMotion, interactive]);
 
   useEffect(() => {
     if (!fitOnSelection) {
@@ -402,7 +333,7 @@ export function ArgusMap({
     }
 
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) {
+    if (!map || !ready) {
       return;
     }
 
@@ -435,11 +366,14 @@ export function ArgusMap({
         currentMap.setPaintProperty("events-selected", "line-width", 3.5);
       }, 500);
     }
-  }, [events, fitOnSelection, focusNonce, monitor?.geometry, selectedEventId]);
+  }, [events, fitOnSelection, focusNonce, monitor?.geometry, ready, selectedEventId]);
 
   return (
     <div ref={rootRef} className={clsx("relative min-h-[360px] overflow-hidden rounded-xl border border-argus-border", className)}>
-      <div ref={containerRef} className="absolute inset-0" aria-label="ARGUS map" />
+      {/* MapLibre sets position: relative on its own element, so the sizing has to sit on a parent. */}
+      <div className="absolute inset-0">
+        <div ref={containerRef} className="h-full w-full" aria-label="ARGUS map" />
+      </div>
       <div className="pointer-events-none absolute inset-0 argus-map-vignette" />
       <div className="pointer-events-none absolute inset-0 argus-scan-sweep opacity-35" />
     </div>

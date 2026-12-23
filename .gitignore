@@ -54,3 +54,6 @@ celerybeat-schedule*
 celerybeat.pid
 *.pid
 *.tsbuildinfo
+
+# Copied from node_modules before each build
+frontend/public/maplibre/

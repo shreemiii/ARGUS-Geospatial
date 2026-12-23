@@ -41,6 +41,7 @@ from app.schemas import (
     MonitorScheduleWrite,
     ObservationSearchRequest,
 )
+from app.schemas.jobs import DEFAULT_CHANGE_THRESHOLD
 from app.services.change_analysis_service import (
     ChangeAnalysisConflictError,
     ChangeAnalysisPersistenceError,
@@ -1466,7 +1467,7 @@ def execute_monitor_run_workflow(
         analysis_request = ChangeAnalysisCreateRequest(
             before_prepared_id=before_prepared.id,
             after_prepared_id=after_prepared.id,
-            threshold=float(parameters.get("threshold") or 0.12),
+            threshold=float(parameters["threshold"] if parameters.get("threshold") is not None else DEFAULT_CHANGE_THRESHOLD),
             minimum_change_area_m2=(
                 float(parameters["minimum_change_area_m2"])
                 if parameters.get("minimum_change_area_m2") is not None

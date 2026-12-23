@@ -18,10 +18,7 @@ Implemented in the repository:
 - Canonical plural Monitor routes (`/monitors`, `/monitors/new`, `/monitors/[monitorId]`) with legacy `/monitor*` redirects.
 - Monitor detail workspace includes active job polling from `/jobs/{job_id}` and pipeline-stage visualization from real backend progress stages.
 
-Not yet implemented in this phase:
-
-- Curated precomputed public showcase datasets.
-- Anonymous Explore dataset publishing workflow.
+Since then the public site has been built: ten precomputed case studies at `/explore`, and rate-limited live analysis at `/analyze`. The rest of this page records the original direction.
 
 ### EXPLORE (public, no-login)
 

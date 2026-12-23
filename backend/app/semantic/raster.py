@@ -222,9 +222,20 @@ def _extract_rgb_patches(
     return before_rgb, after_rgb, patch_valid
 
 
-def extract_event_spectral_evidence(
+@dataclass(slots=True)
+class ComparisonRasters:
+    """Both scenes on one grid. Load once, then read the evidence of any number of events."""
+
+    before_stack: np.ndarray
+    after_stack: np.ndarray
+    before_map: dict[str, int]
+    after_map: dict[str, int]
+    grid: _RasterGrid
+    valid_pixels: np.ndarray
+
+
+def load_comparison_rasters(
     *,
-    event_geometry_wgs84: dict[str, Any],
     before_multispectral_path: Path,
     before_valid_mask_path: Path,
     after_multispectral_path: Path,
@@ -232,7 +243,7 @@ def extract_event_spectral_evidence(
     analysis_valid_comparison_mask_path: Path,
     before_band_names: list[str],
     after_band_names: list[str],
-) -> EventSpectralEvidence:
+) -> ComparisonRasters:
     before_stack, before_grid, before_nodata, before_descriptions = _read_multispectral(before_multispectral_path)
     after_stack, after_grid, after_nodata, after_descriptions = _read_multispectral(after_multispectral_path)
 
@@ -278,6 +289,51 @@ def extract_event_spectral_evidence(
     if not _grids_aligned(analysis_grid, after_grid):
         analysis_valid = _reproject_mask(source=analysis_valid, source_grid=analysis_grid, target_grid=after_grid)
 
+    index_bands = [before_map[band] for band in CORE_BANDS]
+    after_index_bands = [after_map[band] for band in CORE_BANDS]
+    valid_pixels = (
+        (analysis_valid == 1)
+        & (before_valid == 1)
+        & (after_valid == 1)
+        & _band_valid_mask(before_stack, nodata=before_nodata, band_indices=index_bands)
+        & _band_valid_mask(after_stack, nodata=after_nodata, band_indices=after_index_bands)
+    )
+    return ComparisonRasters(
+        before_stack=before_stack,
+        after_stack=after_stack,
+        before_map=before_map,
+        after_map=after_map,
+        grid=after_grid,
+        valid_pixels=valid_pixels,
+    )
+
+
+def extract_event_spectral_evidence(
+    *,
+    event_geometry_wgs84: dict[str, Any],
+    before_multispectral_path: Path,
+    before_valid_mask_path: Path,
+    after_multispectral_path: Path,
+    after_valid_mask_path: Path,
+    analysis_valid_comparison_mask_path: Path,
+    before_band_names: list[str],
+    after_band_names: list[str],
+) -> EventSpectralEvidence:
+    rasters = load_comparison_rasters(
+        before_multispectral_path=before_multispectral_path,
+        before_valid_mask_path=before_valid_mask_path,
+        after_multispectral_path=after_multispectral_path,
+        after_valid_mask_path=after_valid_mask_path,
+        analysis_valid_comparison_mask_path=analysis_valid_comparison_mask_path,
+        before_band_names=before_band_names,
+        after_band_names=after_band_names,
+    )
+    return event_evidence(rasters, event_geometry_wgs84)
+
+
+def event_evidence(rasters: ComparisonRasters, event_geometry_wgs84: dict[str, Any]) -> EventSpectralEvidence:
+    before_map, after_map, after_grid = rasters.before_map, rasters.after_map, rasters.grid
+
     try:
         event_geometry_target = transform_geom("EPSG:4326", after_grid.crs, event_geometry_wgs84)
     except Exception as exc:  # pragma: no cover - runtime CRS edge cases
@@ -292,18 +348,19 @@ def extract_event_spectral_evidence(
 
     total_event_pixels = int(np.count_nonzero(event_pixels))
 
-    index_bands = [before_map[band] for band in CORE_BANDS]
-    before_band_valid = _band_valid_mask(before_stack, nodata=before_nodata, band_indices=index_bands)
-    after_band_valid = _band_valid_mask(after_stack, nodata=after_nodata, band_indices=index_bands)
-
-    valid_pixels = (
-        event_pixels
-        & (analysis_valid == 1)
-        & (before_valid == 1)
-        & (after_valid == 1)
-        & before_band_valid
-        & after_band_valid
-    )
+    # Work on the part of the scene around the event instead of the whole scene.
+    rows, cols = np.where(event_pixels)
+    if rows.size:
+        window = (
+            slice(max(int(rows.min()) - 1, 0), int(rows.max()) + 2),
+            slice(max(int(cols.min()) - 1, 0), int(cols.max()) + 2),
+        )
+    else:
+        window = (slice(0, 1), slice(0, 1))
+    event_pixels = event_pixels[window]
+    before_stack = rasters.before_stack[(slice(None), *window)]
+    after_stack = rasters.after_stack[(slice(None), *window)]
+    valid_pixels = event_pixels & rasters.valid_pixels[window]
     valid_pixel_count = int(np.count_nonzero(valid_pixels))
     valid_pixel_coverage = float(valid_pixel_count / total_event_pixels) if total_event_pixels > 0 else 0.0
 

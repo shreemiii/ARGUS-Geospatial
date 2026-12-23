@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "argus-backend"
 version = "0.1.0"
-description = "Initial FastAPI backend for ARGUS"
+description = "ARGUS geospatial change detection API"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "alembic>=1.16.0,<2.0.0",
-  "celery>=5.4.0,<6.0.0",
+  "celery[redis]>=5.5.0,<6.0.0",
   "email-validator>=2.2.0,<3.0.0",
   "fastapi>=0.116.0,<1.0.0",
   "geoalchemy2>=0.15.2,<1.0.0",
@@ -23,20 +23,27 @@ dependencies = [
   "pydantic-settings>=2.10.1,<3.0.0",
   "pystac-client>=0.9.0,<1.0.0",
   "rasterio>=1.4.3,<2.0.0",
-  "redis>=5.2.0,<6.0.0",
+  "redis>=6.1.0",
   "passlib[argon2]>=1.7.4,<2.0.0",
   "shapely>=2.1.1,<3.0.0",
-  "torch>=2.14.0,<3.0.0",
-  "torchgeo>=0.8.1,<1.0.0",
   "psycopg[binary]>=3.2.10,<4.0.0",
   "SQLAlchemy>=2.0.43,<3.0.0",
   "uvicorn[standard]>=0.35.0,<1.0.0",
 ]
 
 [project.optional-dependencies]
+# Embedding evidence for the semantic step. Large, and ARGUS works without it.
+semantic = [
+  "torch>=2.14.0,<3.0.0",
+  "torchgeo>=0.8.1,<1.0.0",
+]
 dev = [
   "pytest>=8.4.2,<9.0.0",
 ]
+
+[tool.vercel]
+# The public API needs no database. The full app is app.main:app.
+entrypoint = "app.public.main:app"
 
 [tool.setuptools.packages.find]
 include = ["app*"]

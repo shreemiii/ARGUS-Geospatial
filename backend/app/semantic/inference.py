@@ -4,6 +4,21 @@ from app.semantic.base import EventSpectralEvidence, SemanticInferenceOutcome
 
 MIN_VALID_PIXEL_COVERAGE = 0.20
 MIN_EVIDENCE_STRENGTH = 0.30
+TIE_MARGIN = 0.10
+CLEAR_VEGETATION_SCORE = 0.40
+
+# A surface only counts as vegetation or water if the index is in that range on one of the dates.
+VEGETATED_NDVI = 0.20
+WATER_NDWI = 0.0
+
+# USGS places the lower bound of moderate burn severity near a 0.27 drop in NBR.
+BURN_NBR_DROP = 0.27
+BURNED_NBR_MAXIMUM = -0.05
+
+# Clearing land lowers greenness and raises the built-up and bare-soil signals together. Those
+# signals describe one transition, so a tie between them is not a mixed change.
+SURFACE_EXPOSED = frozenset({"vegetation_decrease", "built_area_increase", "bare_ground_increase"})
+SURFACE_COVERED = frozenset({"vegetation_increase", "built_area_decrease", "bare_ground_decrease"})
 
 
 def _scaled_magnitude(value: float | None, scale: float) -> float:
@@ -69,6 +84,76 @@ def _compute_signal_scores(
     return {label: min(1.0, max(0.0, score)) for label, score in scores.items()}
 
 
+def _apply_surface_gates(scores: dict[str, float], spectral: EventSpectralEvidence) -> dict[str, float]:
+    """Drop signals that contradict what the surface looked like on both dates."""
+    gated = dict(scores)
+    before_ndwi, after_ndwi = spectral.before_ndwi_mean, spectral.after_ndwi_mean
+    if after_ndwi is not None and after_ndwi <= WATER_NDWI:
+        gated["water_expansion"] = 0.0
+    if before_ndwi is not None and before_ndwi <= WATER_NDWI:
+        gated["water_contraction"] = 0.0
+    if spectral.before_ndvi_mean is not None and spectral.before_ndvi_mean < VEGETATED_NDVI:
+        gated["vegetation_decrease"] = 0.0
+    if spectral.after_ndvi_mean is not None and spectral.after_ndvi_mean < VEGETATED_NDVI:
+        gated["vegetation_increase"] = 0.0
+    return gated
+
+
+def _water_transition(spectral: EventSpectralEvidence) -> str | None:
+    before_ndwi, after_ndwi = spectral.before_ndwi_mean, spectral.after_ndwi_mean
+    if before_ndwi is None or after_ndwi is None:
+        return None
+    if before_ndwi <= WATER_NDWI < after_ndwi:
+        return "water_expansion"
+    if after_ndwi <= WATER_NDWI < before_ndwi:
+        return "water_contraction"
+    return None
+
+
+def describe_surface_pattern(spectral: EventSpectralEvidence) -> str | None:
+    """A more specific reading of a loss of cover, when the short-wave infrared bands allow one."""
+    if spectral.nbr_delta is None or spectral.after_nbr_mean is None:
+        return None
+    if spectral.nbr_delta <= -BURN_NBR_DROP and spectral.after_nbr_mean <= BURNED_NBR_MAXIMUM:
+        return "burn_signature"
+    if (
+        spectral.before_ndvi_mean is not None
+        and spectral.after_ndvi_mean is not None
+        and spectral.after_built_up_score is not None
+        and spectral.before_ndvi_mean >= 0.30
+        and spectral.after_ndvi_mean < 0.30
+        and spectral.after_built_up_score > 0
+    ):
+        return "cleared_or_built"
+    return None
+
+
+def _resolve_label(scores: dict[str, float], transition: str | None) -> tuple[str, bool]:
+    """The label, and whether it is a tie between signals that describe different changes."""
+    if transition is not None and scores[transition] >= MIN_EVIDENCE_STRENGTH:
+        return transition, False
+
+    best_label = max(scores, key=lambda label: scores[label])
+    best_score = scores[best_label]
+    if best_score < MIN_EVIDENCE_STRENGTH:
+        return best_label, False
+
+    leaders = {
+        label for label, score in scores.items() if score >= MIN_EVIDENCE_STRENGTH and best_score - score <= TIE_MARGIN
+    }
+    for story, vegetation_label in (
+        (SURFACE_EXPOSED, "vegetation_decrease"),
+        (SURFACE_COVERED, "vegetation_increase"),
+    ):
+        if leaders <= story:
+            # Say what was certainly there: losing forest is a vegetation change first, and the
+            # indices cannot tell new buildings from bare soil or pasture.
+            return (vegetation_label if scores[vegetation_label] >= CLEAR_VEGETATION_SCORE else best_label), False
+    if len(leaders) == 1:
+        return best_label, False
+    return "mixed_change", True
+
+
 def _format_change(before_value: float | None, after_value: float | None, delta: float | None) -> str:
     if before_value is None or after_value is None or delta is None:
         return "not available"
@@ -81,16 +166,23 @@ def infer_semantic_change(
     embedding_distance: float | None,
     baseline_land_cover: str | None,
 ) -> SemanticInferenceOutcome:
-    scores = _compute_signal_scores(
-        ndvi_delta=spectral.ndvi_delta,
-        ndwi_delta=spectral.ndwi_delta,
-        built_up_delta=spectral.built_up_delta,
-        nbr_delta=spectral.nbr_delta,
+    scores = _apply_surface_gates(
+        _compute_signal_scores(
+            ndvi_delta=spectral.ndvi_delta,
+            ndwi_delta=spectral.ndwi_delta,
+            built_up_delta=spectral.built_up_delta,
+            nbr_delta=spectral.nbr_delta,
+        ),
+        spectral,
     )
 
     ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
-    best_label, best_score = ranked[0] if ranked else ("uncertain", 0.0)
-    second_score = ranked[1][1] if len(ranked) > 1 else 0.0
+    resolved_label, is_mixed = _resolve_label(scores, _water_transition(spectral))
+    best_score = scores.get(resolved_label, ranked[0][1])
+    # The runner-up is the strongest signal that tells a different story from the chosen label.
+    same_story = next((group for group in (SURFACE_EXPOSED, SURFACE_COVERED) if resolved_label in group), {resolved_label})
+    second_score = ranked[1][1] if is_mixed else max(score for label, score in ranked if label not in same_story)
+    surface_pattern = describe_surface_pattern(spectral)
 
     embedding_strength = 0.0 if embedding_distance is None else min(1.0, max(0.0, embedding_distance / 0.45))
     coverage_strength = min(1.0, max(0.0, spectral.valid_pixel_coverage / 0.85))
@@ -107,14 +199,7 @@ def infer_semantic_change(
         abstained = True
         abstention_reasons.append("weak_semantic_evidence")
 
-    if best_score >= MIN_EVIDENCE_STRENGTH and second_score >= MIN_EVIDENCE_STRENGTH and abs(best_score - second_score) <= 0.10:
-        best_label = "mixed_change"
-        abstained = False
-
-    if abstained:
-        semantic_label = "uncertain"
-    else:
-        semantic_label = best_label
+    semantic_label = "uncertain" if abstained else resolved_label
 
     semantic_confidence = (
         (0.45 * max(best_score, second_score if semantic_label == "mixed_change" else best_score))
@@ -158,7 +243,17 @@ def infer_semantic_change(
         "Semantic evidence confidence reflects agreement and signal strength of observable change evidence; it is not a calibrated probability."
     )
 
+    if surface_pattern == "burn_signature":
+        explanation.append(
+            "The drop in NBR is in the range associated with burned ground. The index cannot confirm a fire on its own."
+        )
+    elif surface_pattern == "cleared_or_built":
+        explanation.append(
+            "Vegetated ground became bright, bare or built surface. The indices cannot separate bare soil from buildings."
+        )
+
     diagnostics = {
+        "surface_pattern": surface_pattern,
         "best_score": round(float(best_score), 6),
         "second_score": round(float(second_score), 6),
         "agreement": round(float(agreement), 6),

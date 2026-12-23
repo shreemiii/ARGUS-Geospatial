@@ -42,7 +42,7 @@ export function MonitorCreateForm({ onSubmit, submitting, error }: MonitorCreate
   const [description, setDescription] = useState("");
   const [monitorType, setMonitorType] = useState("general");
   const [sensitivity, setSensitivity] = useState(0.5);
-  const [minimumChangeAreaM2, setMinimumChangeAreaM2] = useState(250);
+  const [minimumChangeAreaM2, setMinimumChangeAreaM2] = useState(2500);
   const [geometry, setGeometry] = useState<GeoJsonPolygon | null>(null);
   const [geometryError, setGeometryError] = useState<string | null>("AOI polygon is required.");
   const [step, setStep] = useState<SetupStep>("aoi");
@@ -89,7 +89,6 @@ export function MonitorCreateForm({ onSubmit, submitting, error }: MonitorCreate
       <PanelHeader title="Create Monitor" subtitle="Locate area → draw AOI → configure monitor → review and create" />
       <form className="space-y-3 p-4" onSubmit={handleSubmit}>
         {error ? <ErrorState detail={error} /> : null}
-        {geometryError ? <ErrorState detail={geometryError} /> : null}
 
         <div className="grid gap-2 md:grid-cols-3">
           {[
@@ -130,6 +129,8 @@ export function MonitorCreateForm({ onSubmit, submitting, error }: MonitorCreate
               }
             }}
           />
+          {/* Below the map, so the map does not move while someone is drawing on it. */}
+          {geometryError ? <p className="mt-2 text-xs text-argus-warn">{geometryError}</p> : null}
         </div>
 
         {step !== "aoi" ? (

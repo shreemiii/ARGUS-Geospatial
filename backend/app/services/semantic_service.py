@@ -30,6 +30,7 @@ from app.semantic import (
     SEMANTIC_MODEL_NAME,
     SEMANTIC_MODEL_VERSION,
     SemanticModelLoadError,
+    SemanticModelNotInstalledError,
     compute_embedding_change,
     extract_event_spectral_evidence,
     get_model_provenance,
@@ -340,6 +341,7 @@ def compute_change_event_semantics(
         raise SemanticProcessingError("Failed to extract event raster evidence for semantic inference") from exc
 
     embedding_evidence = None
+    notes = list(spectral_evidence.notes)
     if (
         spectral_evidence.before_rgb_patch is not None
         and spectral_evidence.after_rgb_patch is not None
@@ -351,6 +353,8 @@ def compute_change_event_semantics(
                 after_rgb_patch=spectral_evidence.after_rgb_patch,
                 valid_mask=spectral_evidence.patch_valid_mask,
             )
+        except SemanticModelNotInstalledError:
+            notes.append("The embedding model is not installed, so this label uses spectral evidence only.")
         except SemanticModelLoadError as exc:
             raise SemanticProcessingError("Semantic model inference failed") from exc
 
@@ -374,7 +378,7 @@ def compute_change_event_semantics(
         "total_event_pixel_count": spectral_evidence.total_event_pixel_count,
         "valid_pixel_coverage": spectral_evidence.valid_pixel_coverage,
         "index_availability": spectral_evidence.index_availability,
-        "notes": list(spectral_evidence.notes),
+        "notes": notes,
         "before_acquired_at": bundle.before_observation.acquired_at.astimezone(timezone.utc).isoformat(),
         "after_acquired_at": bundle.after_observation.acquired_at.astimezone(timezone.utc).isoformat(),
         "model": {

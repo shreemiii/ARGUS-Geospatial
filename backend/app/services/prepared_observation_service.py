@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.gis.conversion import wkb_to_geojson_geometry
 from app.models import Monitor, PreparedObservation, SatelliteObservation
-from app.processing import RasterAssetError, RasterPreparationError, prepare_sentinel2_raster
+from app.processing import PROCESSING_VERSION, RasterAssetError, RasterPreparationError, prepare_sentinel2_raster
 from app.schemas import ObservationSummary, PreparedObservationRead, PreparedObservationStatus
 
 logger = logging.getLogger(__name__)
@@ -294,6 +294,10 @@ def prepare_observation(
     if prepared_observation is not None and not force_reprocess:
         if prepared_observation.status == PreparedObservationStatus.READY.value:
             healthy, reason = validate_prepared_artifacts(prepared_observation)
+            stored_version = (prepared_observation.processing_metadata or {}).get("processing_version")
+            if healthy and stored_version is not None and stored_version != PROCESSING_VERSION:
+                # Never compare rasters made by different versions of the preprocessing.
+                healthy, reason = False, "processing_version_outdated"
             if healthy:
                 return prepared_observation_to_read(prepared_observation, observation)
 

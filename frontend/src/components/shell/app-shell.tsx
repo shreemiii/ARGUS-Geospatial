@@ -18,8 +18,8 @@ import { emptyShortcutSequence, resolveShortcutAction } from "@/lib/shortcuts";
 import { UiStateProvider, useUiState } from "@/state/ui-state";
 
 const links = [
-  { href: "/", label: "Product", icon: Satellite },
-  { href: "/explore", label: "Explore", icon: Earth },
+  { href: "/", label: "Site", icon: Satellite },
+  { href: "/live", label: "Live", icon: Earth },
   { href: "/monitors", label: "Monitors", icon: Radar },
   { href: "/events", label: "Events", icon: Layers },
   { href: "/runs", label: "Runs", icon: Activity },
@@ -49,8 +49,8 @@ function AppShellInner({ children }: PropsWithChildren) {
   const { commandPaletteOpen, setCommandPaletteOpen, shortcutsOpen, setShortcutsOpen, panelState, togglePanel } = useUiState();
 
   const modeLabel = useMemo(() => {
-    if (pathname.startsWith("/explore")) {
-      return "Explore";
+    if (pathname.startsWith("/live")) {
+      return "Live events";
     }
     if (pathname.startsWith("/monitors")) {
       return "Monitor";
@@ -209,8 +209,7 @@ function AppShellInner({ children }: PropsWithChildren) {
             </div>
             <div>
               <p className="text-[10px] uppercase tracking-[0.22em] text-argus-muted">ARGUS</p>
-              <p className="hidden text-sm font-semibold leading-tight sm:block">Geospatial Intelligence Workspace</p>
-              <p className="text-sm font-semibold leading-tight sm:hidden">ARGUS Workspace</p>
+              <p className="text-sm font-semibold leading-tight">Workspace</p>
               <p className="text-[11px] text-argus-muted">{modeLabel}</p>
             </div>
           </div>
@@ -243,7 +242,7 @@ function AppShellInner({ children }: PropsWithChildren) {
               <>
                 <Link href="/alerts" className="argus-control hidden sm:inline-flex">Alerts</Link>
                 <Link href="/account" className="argus-control hidden sm:inline-flex">Account</Link>
-                <button type="button" onClick={() => void handleSignOut()} className="argus-control">
+                <button type="button" onClick={() => void handleSignOut()} className="argus-control whitespace-nowrap">
                   Sign out
                 </button>
               </>
@@ -294,7 +293,7 @@ function AppShellInner({ children }: PropsWithChildren) {
             >
               <Command size={14} />
               <span className="hidden sm:inline">Palette</span>
-              <span className="argus-kbd hidden xl:inline-flex">Ctrl K</span>
+              <span className="argus-kbd hidden whitespace-nowrap 2xl:inline-flex">Ctrl K</span>
             </button>
             <div className="hidden md:block">
               <SystemStatusPill />

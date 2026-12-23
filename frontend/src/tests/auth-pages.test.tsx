@@ -3,8 +3,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 
-import SignInPage from "../../app/sign-in/page";
-import RegisterPage from "../../app/register/page";
+import SignInPage from "../../app/(workspace)/sign-in/page";
+import RegisterPage from "../../app/(workspace)/register/page";
 
 const replaceMock = vi.fn();
 const loginMock = vi.fn();

@@ -15,6 +15,7 @@ from app.semantic.model import (
     MODEL_LICENSE,
     MODEL_SOURCE,
     SemanticModelLoadError,
+    SemanticModelNotInstalledError,
     compute_embedding_change,
     get_model_provenance,
 )
@@ -36,6 +37,7 @@ __all__ = [
     "SEMANTIC_MODEL_VERSION",
     "SemanticInferenceOutcome",
     "SemanticModelLoadError",
+    "SemanticModelNotInstalledError",
     "compute_embedding_change",
     "extract_event_spectral_evidence",
     "get_model_provenance",
