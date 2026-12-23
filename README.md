@@ -2,7 +2,9 @@
 
 **See what changed, anywhere on Earth.** Pick a place and two dates. ARGUS finds two clear satellite images, outlines everything that changed between them, and shows the measurements behind each outline.
 
-<!-- live-links -->
+**[Open the live demo](https://argus-earth.onrender.com)** · [Ten real cases](https://argus-earth.onrender.com/explore/) · [Analyze your own place](https://argus-earth.onrender.com/analyze/) · [How it works](https://argus-earth.onrender.com/method/)
+
+[![CI](https://github.com/shreemiii/ARGUS-Geospatial/actions/workflows/ci.yml/badge.svg)](https://github.com/shreemiii/ARGUS-Geospatial/actions/workflows/ci.yml)
 
 ![The ARGUS home page: a turning globe with ten marked case studies](docs/images/home.jpg)
 

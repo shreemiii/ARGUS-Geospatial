@@ -6,8 +6,12 @@ services:
     plan: free
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
-    dockerCommand: sh -c "uvicorn app.public.main:app --host 0.0.0.0 --port $PORT"
+    # Render does not pass this through a shell, so the port is written out.
+    dockerCommand: uvicorn app.public.main:app --host 0.0.0.0 --port 10000
     healthCheckPath: /public/health
+    envVars:
+      - key: PORT
+        value: "10000"
     buildFilter:
       paths: [backend/**]
 
