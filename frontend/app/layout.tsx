@@ -8,7 +8,7 @@ import "./globals.css";
 const display = Marcellus({ weight: "400", subsets: ["latin", "latin-ext"], variable: "--font-display" });
 const text = Hanken_Grotesk({ subsets: ["latin", "latin-ext"], variable: "--font-text" });
 
-const host = process.env.NEXT_PUBLIC_SITE_URL ?? process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "localhost:3000";
+const host = process.env.NEXT_PUBLIC_SITE_URL ?? process.env.RENDER_EXTERNAL_URL ?? process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "localhost:3000";
 const siteUrl = host.startsWith("http") ? host : `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
 const title = "ARGUS: see what changed, anywhere on Earth";
 const description =

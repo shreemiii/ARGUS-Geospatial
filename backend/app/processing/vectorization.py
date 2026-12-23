@@ -239,6 +239,23 @@ def polygonize_change_mask(
     return polygons, skipped
 
 
+def _usable_values(values: np.ndarray | None, nodata: float | None) -> np.ndarray | None:
+    if values is None:
+        return None
+    usable = np.isfinite(values)
+    return usable if nodata is None else usable & ~np.isclose(values, nodata, atol=1e-6)
+
+
+def _pixel_window(polygon: Polygon, transform: rasterio.Affine, shape: tuple[int, int]) -> tuple[slice, slice]:
+    left, bottom, right, top = polygon.bounds
+    corners = [~transform * point for point in ((left, bottom), (left, top), (right, bottom), (right, top))]
+    cols, rows = zip(*corners)
+    return (
+        slice(max(0, math.floor(min(rows))), min(shape[0], math.ceil(max(rows)) + 1)),
+        slice(max(0, math.floor(min(cols))), min(shape[1], math.ceil(max(cols)) + 1)),
+    )
+
+
 def build_event_candidates(
     *,
     change_mask_array: np.ndarray,
@@ -274,6 +291,9 @@ def build_event_candidates(
     changed_mask = change_mask_array == 1
     valid_mask = valid_comparison_mask == 1
     finite_score_mask = np.isfinite(change_score_array) & ~np.isclose(change_score_array, score_nodata, atol=1e-6)
+    usable_mask = changed_mask & valid_mask & finite_score_mask
+    ndvi_usable_mask = _usable_values(abs_delta_ndvi_array, ndvi_nodata)
+    spectral_usable_mask = _usable_values(spectral_distance_array, spectral_nodata)
 
     candidates: list[EventCandidate] = []
 
@@ -287,20 +307,22 @@ def build_event_candidates(
             skipped_count += 1
             continue
 
+        # Only the pixels around this outline, so many small changes do not each scan the whole scene.
+        rows, cols = _pixel_window(simplified_projected, transform, change_mask_array.shape)
         component_mask = geometry_mask(
             [mapping(simplified_projected)],
-            out_shape=change_mask_array.shape,
-            transform=transform,
+            out_shape=(rows.stop - rows.start, cols.stop - cols.start),
+            transform=transform @ rasterio.Affine.translation(cols.start, rows.start),
             invert=True,
         )
 
-        event_pixel_mask = component_mask & changed_mask & valid_mask & finite_score_mask
+        event_pixel_mask = component_mask & usable_mask[rows, cols]
         pixel_count = int(np.count_nonzero(event_pixel_mask))
         if pixel_count <= 0:
             skipped_count += 1
             continue
 
-        score_values = change_score_array[event_pixel_mask]
+        score_values = change_score_array[rows, cols][event_pixel_mask]
         if score_values.size == 0:
             skipped_count += 1
             continue
@@ -311,19 +333,13 @@ def build_event_candidates(
 
         mean_abs_delta_ndvi: float | None = None
         if abs_delta_ndvi_array is not None:
-            ndvi_mask = event_pixel_mask & np.isfinite(abs_delta_ndvi_array)
-            if ndvi_nodata is not None:
-                ndvi_mask = ndvi_mask & ~np.isclose(abs_delta_ndvi_array, ndvi_nodata, atol=1e-6)
-            ndvi_values = abs_delta_ndvi_array[ndvi_mask]
+            ndvi_values = abs_delta_ndvi_array[rows, cols][event_pixel_mask & ndvi_usable_mask[rows, cols]]
             if ndvi_values.size > 0:
                 mean_abs_delta_ndvi = float(np.mean(ndvi_values))
 
         mean_spectral_distance: float | None = None
         if spectral_distance_array is not None:
-            spectral_mask = event_pixel_mask & np.isfinite(spectral_distance_array)
-            if spectral_nodata is not None:
-                spectral_mask = spectral_mask & ~np.isclose(spectral_distance_array, spectral_nodata, atol=1e-6)
-            spectral_values = spectral_distance_array[spectral_mask]
+            spectral_values = spectral_distance_array[rows, cols][event_pixel_mask & spectral_usable_mask[rows, cols]]
             if spectral_values.size > 0:
                 mean_spectral_distance = float(np.mean(spectral_values))
 

@@ -16,7 +16,7 @@ import {
   toQuery,
   WINDOWS,
 } from "./analysis-request";
-import { type AnalysisResult, findPlaces, type FoundPlace, requestAnalysis } from "./analyze-client";
+import { type AnalysisResult, findPlaces, type FoundPlace, requestAnalysis, wakeService } from "./analyze-client";
 import { formatArea, formatMonth, formatPoint, formatShare } from "./format";
 import { PUBLIC_API } from "./links";
 import { readWatchlist, samePlace, type SavedPlace, withPlace, writeWatchlist } from "./watchlist";
@@ -47,6 +47,8 @@ const MONTH_NAMES = Array.from({ length: 12 }, (_, index) =>
   new Date(Date.UTC(2020, index, 1)).toLocaleString("en-US", { month: "long", timeZone: "UTC" }),
 );
 
+const WAKING = -1;
+
 type Status =
   | { kind: "idle" }
   | { kind: "running"; stage: number }
@@ -74,9 +76,12 @@ export function Analyzer({ builtAt }: { builtAt: string }) {
     setRequest(next);
     setPlaces(null);
     setStatus({ kind: "running", stage: 0 });
+    const slow = setTimeout(() => setStatus({ kind: "running", stage: WAKING }), 1500);
     requestAnimationFrame(() => outcomeRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
     const started = performance.now();
     try {
+      await wakeService(PUBLIC_API);
+      clearTimeout(slow);
       const result = await requestAnalysis(
         PUBLIC_API,
         toBody(next, new Date()),
@@ -89,6 +94,7 @@ export function Analyzer({ builtAt }: { builtAt: string }) {
       window.history.replaceState(null, "", `?${toQuery(next)}`);
       setStatus({ kind: "done", result, request: next, seconds: (performance.now() - started) / 1000 });
     } catch (error) {
+      clearTimeout(slow);
       if (!controller.signal.aborted) {
         setStatus({ kind: "failed", message: error instanceof Error ? error.message : "The analysis failed. Please try again." });
       }
@@ -222,6 +228,9 @@ export function Analyzer({ builtAt }: { builtAt: string }) {
       </div>
 
       <div ref={outcomeRef} className="outcome">
+        {status.kind === "running" && status.stage === WAKING ? (
+          <p className="waking" role="status">Starting the live server. It sleeps when nobody is here, so this first run takes about a minute longer.</p>
+        ) : null}
         {status.kind === "running" ? (
           <ol className="stages" aria-live="polite">
             {STAGES.map(([name, label], index) => (

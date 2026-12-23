@@ -343,6 +343,7 @@
 .outcome { scroll-margin-top: 90px; padding-top: 34px; }
 .outcome-top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
 .outcome-top p { color: var(--soft); margin-top: 7px; }
+.waking { max-width: 58ch; margin-bottom: 26px !important; color: var(--gold); }
 .stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; min-height: 50vh; align-content: start; }
 .stages li { position: relative; padding-top: 16px; font-size: 16px; color: #7690b5; }
 .stages li::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; border-radius: 2px; background: var(--navy-700); }

@@ -18,7 +18,10 @@ npm run dev
 | --- | --- | --- |
 | `NEXT_PUBLIC_ARGUS_API_BASE_URL` | `http://127.0.0.1:8000` | Backend that `/api/backend/*` is forwarded to |
 | `NEXT_PUBLIC_ARGUS_PUBLIC_API_URL` | `/api/backend` | Service that runs `/analyze` |
+| `ARGUS_BUILD` | none | `static` writes the public site to `out/` as plain files |
 | `NEXT_PUBLIC_ARGUS_WORKSPACE` | `on`, or `off` on Vercel | Turns the workspace routes on or off |
+
+Workspace routes are named `page.workspace.tsx`, so a build without the workspace leaves them out.
 
 ## Where things are
 
