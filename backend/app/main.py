@@ -11,6 +11,7 @@ from app.api.routes.explore import router as explore_router
 from app.api.routes.jobs import router as jobs_router
 from app.api.routes.monitors import router as monitors_router
 from app.core.config import get_settings
+from app.public.main import router as public_router
 from app.db.session import ReadinessCheckError, check_database_readiness
 
 app = FastAPI(title="ARGUS API")
@@ -31,6 +32,7 @@ app.include_router(alerts_router)
 app.include_router(account_router)
 app.include_router(admin_router)
 app.include_router(explore_router)
+app.include_router(public_router)
 
 
 @app.middleware("http")

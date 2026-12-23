@@ -8,6 +8,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+# Lower values report ordinary day-to-day variation as change.
+DEFAULT_CHANGE_THRESHOLD = 0.40
+
+
 class AnalysisJobType(StrEnum):
     MONITOR_RUN = "monitor_run"
     ANALYSIS = "analysis"
@@ -42,7 +46,7 @@ class MonitorRunEnqueueRequest(BaseModel):
     lookback_days: int | None = Field(default=None, ge=1, le=365)
     max_cloud_cover: float | None = Field(default=None, ge=0, le=100)
     search_limit: int | None = Field(default=None, ge=1, le=100)
-    threshold: float = Field(default=0.12, ge=0, le=1)
+    threshold: float = Field(default=DEFAULT_CHANGE_THRESHOLD, ge=0, le=1)
     minimum_change_area_m2: float | None = Field(default=None, ge=0)
     impact_nearby_buffer_m: float = Field(default=100.0, gt=0, le=5000)
     environment_nearby_buffer_m: float = Field(default=500.0, gt=0, le=10000)
@@ -138,7 +142,7 @@ class MonitorScheduleWrite(BaseModel):
     auto_population_refresh: bool = False
     auto_land_cover_refresh: bool = False
     auto_environment_refresh: bool = False
-    threshold: float = Field(default=0.12, ge=0, le=1)
+    threshold: float = Field(default=DEFAULT_CHANGE_THRESHOLD, ge=0, le=1)
     minimum_change_area_m2: float | None = Field(default=None, ge=0)
     impact_nearby_buffer_m: float = Field(default=100.0, gt=0, le=5000)
     environment_nearby_buffer_m: float = Field(default=500.0, gt=0, le=10000)

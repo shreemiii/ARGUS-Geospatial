@@ -1,7 +1,6 @@
 "use client";
 
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { PropsWithChildren, useEffect, useState } from "react";
 
 import { AUTH_SESSION_QUERY_KEY } from "@/hooks/auth";
@@ -11,8 +10,8 @@ function AuthSessionSync() {
 
   useEffect(() => {
     const onAuthExpired = () => {
+      // Do not refetch here: the refetch gets another 401, which fires this event again.
       queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, null);
-      queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY }).catch(() => undefined);
     };
 
     window.addEventListener("argus:auth-expired", onAuthExpired as EventListener);
@@ -41,7 +40,6 @@ export function Providers({ children }: PropsWithChildren) {
     <QueryClientProvider client={queryClient}>
       <AuthSessionSync />
       {children}
-      <ReactQueryDevtools initialIsOpen={false} />
     </QueryClientProvider>
   );
 }

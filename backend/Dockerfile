@@ -13,7 +13,8 @@ COPY pyproject.toml README.md alembic.ini /app/
 COPY app /app/app
 COPY migrations /app/migrations
 
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -e .
+# Build with --build-arg EXTRAS=semantic to add the embedding model (several gigabytes).
+ARG EXTRAS=""
+RUN pip install --no-cache-dir -e ".${EXTRAS:+[$EXTRAS]}"
 
 CMD ["celery", "-A", "app.tasks.celery_app:celery_app", "worker", "--loglevel=INFO", "--pool=solo", "--concurrency=1", "-Q", "monitoring"]

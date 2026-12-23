@@ -1,16 +1,17 @@
 # ARGUS Backend
 
-Initial FastAPI backend setup for ARGUS.
+The ARGUS API, its image processing, and its background jobs. The [main README](../README.md) shows how to run everything together.
 
 ## Run locally
 
-1. Install dependencies:
+Start PostgreSQL and Redis with `docker compose up -d db redis` from the repository root, then:
 
 ```bash
-pip install -e .
+pip install -e ".[dev]"
+alembic upgrade head
 ```
 
-2. Start the API:
+Start the API:
 
 ```bash
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
@@ -21,6 +22,22 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 - `GET /`
 - `GET /health`
 - `GET /ready` (checks PostgreSQL + PostGIS readiness)
+
+## Public live analysis
+
+`POST /public/analyze` compares two dates for a square of 2 to 8 km. It needs no account and no database, so it can also run alone as `app.public.main:app`.
+
+```bash
+curl -N http://127.0.0.1:8000/public/analyze -H 'content-type: application/json' -d '{
+  "longitude": -121.61, "latitude": 39.76, "size_km": 5,
+  "before": {"start": "2018-09-01", "end": "2018-10-31"},
+  "after": {"start": "2019-09-01", "end": "2019-10-31"}
+}'
+```
+
+The answer is one JSON object per line: progress first, then the result or an error. Each visitor gets 12 requests per 10 minutes, and three analyses run at once.
+
+`python scripts/build_showcase.py` rebuilds the ten case studies from `scripts/showcase.json`.
 
 ## Auth, Ownership, Quotas, and Alerts
 
@@ -79,12 +96,13 @@ This pipeline is observation-driven and supports near-real-time monitoring where
 ARGUS can prepare a stored Sentinel-2 observation into local analysis-ready raster artifacts.
 
 - **Prepare observation**: `POST /monitors/{monitor_id}/observations/{observation_id}/prepare`
-  - Uses Sentinel-2 assets `B02`, `B03`, `B04`, `B08`, and `SCL`.
+  - Uses Sentinel-2 assets `B02`, `B03`, `B04`, `B08`, and `SCL`, plus `B11` and `B12` when available.
   - Signs Planetary Computer asset URLs, performs windowed COG reads, crops to Monitor AOI, and aligns all outputs to a 10m reference grid derived from `B04`.
   - Resolves reflectance conversion as `reflectance = raw * scale + offset` using dataset metadata when available, then STAC raster metadata, then provider-aware fallback for Planetary Computer Sentinel-2 L2A.
+  - Subtracts the 1000-unit offset that Sentinel-2 processing baseline 04.00 introduced in January 2022.
   - Applies SCL cloud classes (`3, 8, 9, 10, 11`) and excludes SCL invalid classes (`0, 1, 255`).
   - Writes local artifacts under `ARGUS_DATA_DIR/prepared/<monitor_id>/<observation_id>/`:
-    - `multispectral.tif` (4-band float32)
+    - `multispectral.tif` (4 to 6 bands, float32)
     - `valid_mask.tif` (1-band uint8)
     - `preview.png` (RGB quicklook)
   - Enforces `max(preview.width, preview.height) <= 1024` for previews only.
@@ -116,7 +134,8 @@ Behavior and method:
   - NDVI (`(NIR - RED) / (NIR + RED)`)
   - 4-band spectral distance (`sqrt(mean((after-before)^2))`)
   - Combined normalized change score (robust percentile normalization + weighted blend).
-- Applies a heuristic threshold (default `0.30`) and removes small connected components using monitor/request minimum area.
+- Leaves out pixels that are open water on both dates.
+- Applies a heuristic threshold (default `0.30` here, `0.40` for monitoring runs and the public site) and removes small connected components using monitor/request minimum area.
 - Persists artifacts under `data/analyses/<monitor_id>/<analysis_id>/`:
   - `change_score.tif` (float32)
   - `change_mask.tif` (uint8)
@@ -166,7 +185,7 @@ Method summary:
 
 - Uses real event geometry to window before/after prepared multispectral rasters plus valid-comparison masks.
 - Computes deterministic spectral evidence (NDVI, NDWI, NBR when available, and built-up index/NDBI when available).
-- Computes optional embedding evidence from a pretrained TorchGeo Sentinel-2 RGB MoCo backbone.
+- Computes embedding evidence from a pretrained TorchGeo Sentinel-2 RGB MoCo backbone, if the optional `semantic` packages are installed.
 - Applies a deterministic hybrid rule-based inference to produce semantic label, abstention flag, and evidence-confidence score.
 - Persists semantic provenance/evidence in `change_event_semantic_analyses` without duplicating event+model+version+method rows.
 
@@ -296,20 +315,7 @@ Scheduler behavior:
 - Scan uses PostgreSQL advisory locking and `FOR UPDATE SKIP LOCKED` semantics to avoid duplicate enqueue across scheduler instances.
 - Scheduling cadence is hourly or slower (`interval_hours >= 1`).
 
-Start local services from `W:\Projects\Argus`:
-
-```bash
-docker compose up -d db redis
-docker compose up -d worker scheduler
-```
-
-Start FastAPI from `W:\Projects\Argus\backend`:
-
-```bash
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-Run worker/scheduler directly (non-Docker) from `W:\Projects\Argus\backend` if preferred:
+`docker compose up` starts the worker and the scheduler. To run them directly, from `backend`:
 
 ```bash
 celery -A app.tasks.celery_app:celery_app worker --loglevel=INFO --pool=solo --concurrency=1 -Q monitoring

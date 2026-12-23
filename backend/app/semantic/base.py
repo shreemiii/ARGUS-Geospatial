@@ -20,7 +20,7 @@ SEMANTIC_LABEL_VALUES: tuple[str, ...] = (
 
 SEMANTIC_MODEL_NAME = "torchgeo_resnet18_sentinel2_rgb_moco"
 SEMANTIC_MODEL_VERSION = "resnet18_sentinel2_rgb_moco-e3a335e3"
-SEMANTIC_INFERENCE_METHOD = "hybrid_rule_v1"
+SEMANTIC_INFERENCE_METHOD = "hybrid_rule_v2"
 
 
 @dataclass(slots=True)

@@ -4,12 +4,7 @@ Thanks for contributing.
 
 ## Local setup
 
-1. Copy `.env.example` to `.env` and adjust local values.
-2. Start infrastructure from the repository root:
-   - `docker compose up -d db redis`
-   - `docker compose up -d worker scheduler`
-3. Start API from `backend/`:
-   - `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`
+`docker compose up --build` runs everything. To develop without rebuilding containers, follow "Develop without rebuilding containers" in the [README](README.md#run-it-yourself).
 
 ## Branching
 
@@ -22,6 +17,10 @@ Thanks for contributing.
 Run from `backend/`:
 
 - `python -m pytest -q`
+
+Run from `frontend/`:
+
+- `npm run typecheck && npm run lint && npm test && npm run build`
 
 Include test notes in the PR.
 

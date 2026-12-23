@@ -71,7 +71,7 @@ class MonitorSchedule(Base):
     auto_population_refresh: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     auto_land_cover_refresh: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     auto_environment_refresh: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
-    threshold: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("0.12"))
+    threshold: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("0.40"))
     minimum_change_area_m2: Mapped[float | None] = mapped_column(Float, nullable=True)
     impact_nearby_buffer_m: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("100"))
     environment_nearby_buffer_m: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("500"))

@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -24,9 +25,18 @@ DEFAULT_REFLECTANCE_OFFSET = 0.0
 REFLECTANCE_SCALE = DEFAULT_REFLECTANCE_SCALE
 NODATA_VALUE = -9999.0
 PREVIEW_MAX_DIMENSION = 1024
-PROCESSING_VERSION = "sentinel2-preprocess-v1"
+PROCESSING_VERSION = "sentinel2-preprocess-v2"
+
+# Since processing baseline 04.00 (January 2022) Sentinel-2 L2A digital numbers carry a +1000
+# offset. Planetary Computer serves the values as published, so scenes on either side of that
+# date can only be compared after the offset is removed.
+OFFSET_BASELINE = 4.0
+OFFSET_BASELINE_REFLECTANCE_OFFSET = -0.1
 
 CONTINUOUS_BAND_KEYS = ["B02", "B03", "B04", "B08"]
+# 20 m short-wave infrared bands, resampled to the 10 m grid. They feed the built-up and
+# burn/soil indices. Scenes without them are still processed.
+OPTIONAL_BAND_KEYS = ["B11", "B12"]
 SCL_KEY = "SCL"
 
 CLOUD_SCL_CLASSES = {3, 8, 9, 10, 11}
@@ -185,6 +195,15 @@ def _normalize_scaling_value(*, scale: float, offset: float, asset_key: str) -> 
     return float(scale), float(offset)
 
 
+def _baseline_reflectance_offset(observation_metadata: dict[str, Any] | None) -> float:
+    raw_baseline = (observation_metadata or {}).get("s2:processing_baseline")
+    try:
+        baseline = float(str(raw_baseline))
+    except ValueError:
+        return DEFAULT_REFLECTANCE_OFFSET
+    return OFFSET_BASELINE_REFLECTANCE_OFFSET if baseline >= OFFSET_BASELINE else DEFAULT_REFLECTANCE_OFFSET
+
+
 def resolve_reflectance_scaling(
     *,
     provider: str,
@@ -226,13 +245,13 @@ def resolve_reflectance_scaling(
         if "sentinel-2" in collection_lower and "l2a" in collection_lower:
             return ReflectanceScaling(
                 scale=DEFAULT_REFLECTANCE_SCALE,
-                offset=DEFAULT_REFLECTANCE_OFFSET,
+                offset=_baseline_reflectance_offset(observation_metadata),
                 source="provider_fallback_planetary_computer_sentinel2_l2a",
             )
         if isinstance(processing_level, str) and "l2a" in processing_level.lower():
             return ReflectanceScaling(
                 scale=DEFAULT_REFLECTANCE_SCALE,
-                offset=DEFAULT_REFLECTANCE_OFFSET,
+                offset=_baseline_reflectance_offset(observation_metadata),
                 source="provider_metadata_fallback_processing_level_l2a",
             )
 
@@ -253,7 +272,9 @@ def apply_reflectance_scaling(
     offset: float,
     valid_mask: np.ndarray,
 ) -> np.ndarray:
-    scaled = np.where(np.isfinite(raw_band), raw_band * scale + offset, NODATA_VALUE).astype(np.float32)
+    # Removing the offset can push dark pixels slightly below zero, which breaks ratio indices.
+    reflectance = np.maximum(raw_band * scale + offset, 0.0)
+    scaled = np.where(np.isfinite(raw_band), reflectance, NODATA_VALUE).astype(np.float32)
     scaled[~valid_mask] = NODATA_VALUE
     return scaled
 
@@ -386,7 +407,13 @@ def prepare_sentinel2_raster(
     assets: dict[str, Any],
     target_directory: Path,
     observation_metadata: dict[str, Any] | None = None,
+    display_filename: str | None = None,
 ) -> PreparedRasterResult:
+    """Clip, align, scale and mask one scene.
+
+    When ``display_filename`` is given, the reflectance is also written without the cloud mask,
+    so the picture shown to people has no holes in it.
+    """
     with _rasterio_env():
         resolved_asset_keys = _resolve_required_asset_keys(assets)
 
@@ -436,24 +463,38 @@ def prepare_sentinel2_raster(
         source_asset_metadata: dict[str, Any] = {}
         reflectance_scalings: dict[str, dict[str, Any]] = {}
 
-        for required_key in CONTINUOUS_BAND_KEYS:
-            asset_payload = _ensure_asset_payload(assets, required_key)
-            href = asset_payload.get("href")
-            if not isinstance(href, str) or not href:
-                raise RasterAssetError(f"Asset '{required_key}' missing href")
+        available_keys = {key.upper(): key for key in assets}
+        optional_keys = [key for key in OPTIONAL_BAND_KEYS if key in available_keys]
+        resolved_asset_keys.update({key: available_keys[key] for key in optional_keys})
+        band_keys = [*CONTINUOUS_BAND_KEYS, *optional_keys]
 
-            signed_href = _signed_asset_href(provider=provider, href=href)
-            reprojected = _read_reprojected_band(
-                signed_href=signed_href,
-                monitor_geometry_wgs84=monitor_geometry_wgs84,
-                target_crs=target_crs,
-                target_transform=target_transform,
-                target_width=width,
-                target_height=height,
-                resampling=Resampling.bilinear,
-                destination_dtype=np.float32,
-                destination_nodata=np.nan,
-            )
+        def read_band(key: str) -> _ReprojectedBand:
+            href = _ensure_asset_payload(assets, key).get("href")
+            if not isinstance(href, str) or not href:
+                raise RasterAssetError(f"Asset '{key}' missing href")
+
+            categorical = key == SCL_KEY
+            # The GDAL environment is thread-local, so every worker opens its own.
+            with _rasterio_env():
+                return _read_reprojected_band(
+                    signed_href=_signed_asset_href(provider=provider, href=href),
+                    monitor_geometry_wgs84=monitor_geometry_wgs84,
+                    target_crs=target_crs,
+                    target_transform=target_transform,
+                    target_width=width,
+                    target_height=height,
+                    resampling=Resampling.nearest if categorical else Resampling.bilinear,
+                    destination_dtype=np.uint16 if categorical else np.float32,
+                    destination_nodata=255 if categorical else np.nan,
+                )
+
+        read_keys = [*band_keys, SCL_KEY]
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            reprojected_bands = dict(zip(read_keys, executor.map(read_band, read_keys), strict=True))
+
+        for required_key in band_keys:
+            asset_payload = _ensure_asset_payload(assets, required_key)
+            reprojected = reprojected_bands[required_key]
 
             scaling = resolve_reflectance_scaling(
                 provider=provider,
@@ -481,23 +522,7 @@ def prepare_sentinel2_raster(
                 "source": scaling.source,
             }
 
-        scl_payload = _ensure_asset_payload(assets, SCL_KEY)
-        scl_href = scl_payload.get("href")
-        if not isinstance(scl_href, str) or not scl_href:
-            raise RasterAssetError("Asset 'SCL' missing href")
-
-        signed_scl_href = _signed_asset_href(provider=provider, href=scl_href)
-        reprojected_scl = _read_reprojected_band(
-            signed_href=signed_scl_href,
-            monitor_geometry_wgs84=monitor_geometry_wgs84,
-            target_crs=target_crs,
-            target_transform=target_transform,
-            target_width=width,
-            target_height=height,
-            resampling=Resampling.nearest,
-            destination_dtype=np.uint16,
-            destination_nodata=255,
-        )
+        reprojected_scl = reprojected_bands[SCL_KEY]
 
         source_asset_metadata[SCL_KEY] = {
             "asset_key": resolved_asset_keys[SCL_KEY],
@@ -521,7 +546,7 @@ def prepare_sentinel2_raster(
         valid_fraction = valid_pixels / total_aoi_pixels
 
         reflectance_bands: list[np.ndarray] = []
-        for band_name, band in zip(CONTINUOUS_BAND_KEYS, continuous_bands, strict=True):
+        for band_name, band in zip(band_keys, continuous_bands, strict=True):
             scaling = reflectance_scalings[band_name]
             scaled = apply_reflectance_scaling(
                 band,
@@ -547,14 +572,14 @@ def prepare_sentinel2_raster(
             driver="GTiff",
             width=width,
             height=height,
-            count=4,
+            count=len(band_keys),
             dtype="float32",
             crs=target_crs,
             transform=target_transform,
             nodata=NODATA_VALUE,
             compress="deflate",
         ) as destination:
-            for index, band_name in enumerate(CONTINUOUS_BAND_KEYS, start=1):
+            for index, band_name in enumerate(band_keys, start=1):
                 destination.write(stack[index - 1], indexes=index)
                 destination.set_band_description(index, band_name)
 
@@ -573,6 +598,32 @@ def prepare_sentinel2_raster(
         ) as mask_destination:
             mask_destination.write(valid_mask_uint8, indexes=1)
             mask_destination.set_band_description(1, "valid_mask")
+
+        if display_filename is not None:
+            display_stack = np.stack(
+                [
+                    apply_reflectance_scaling(
+                        band,
+                        scale=float(reflectance_scalings[band_name]["scale"]),
+                        offset=float(reflectance_scalings[band_name]["offset"]),
+                        valid_mask=np.isfinite(band),
+                    )
+                    for band_name, band in zip(band_keys, continuous_bands, strict=True)
+                ]
+            )
+            with rasterio.open(
+                target_directory / display_filename,
+                "w",
+                driver="GTiff",
+                width=width,
+                height=height,
+                count=len(band_keys),
+                dtype="float32",
+                crs=target_crs,
+                transform=target_transform,
+                nodata=NODATA_VALUE,
+            ) as display_destination:
+                display_destination.write(display_stack)
 
         preview_image = Image.fromarray(preview_rgb, mode="RGB")
         preview_image = resize_preview_image(preview_image, max_dimension=PREVIEW_MAX_DIMENSION)
@@ -595,7 +646,7 @@ def prepare_sentinel2_raster(
         resolution_m=float(target_resolution[0]),
         width=width,
         height=height,
-        band_names=CONTINUOUS_BAND_KEYS.copy(),
+        band_names=band_keys.copy(),
         cloud_fraction=cloud_fraction,
         valid_fraction=valid_fraction,
         nodata_value=NODATA_VALUE,
@@ -604,7 +655,7 @@ def prepare_sentinel2_raster(
             "source_item_id": item_id,
             "source_assets": {
                 key: {"href": _ensure_asset_payload(assets, key).get("href")}
-                for key in [*CONTINUOUS_BAND_KEYS, SCL_KEY]
+                for key in [*band_keys, SCL_KEY]
             },
             "resolved_asset_keys": resolved_asset_keys,
             "reference_band": "B04",

@@ -4,7 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import area from "@turf/area";
 import { feature as turfFeature } from "@turf/helpers";
-import * as maplibregl from "maplibre-gl";
+import * as maplibregl from "@/lib/maplibre";
 import type { Map } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -85,14 +85,14 @@ export function AoiDrawMap({ onGeometryChange, initialGeometry = null, heightCla
         id: "draw-fill",
         type: "fill",
         source: DRAW_SOURCE_ID,
-        paint: { "fill-color": "#3da9fc", "fill-opacity": 0.2 },
+        paint: { "fill-color": "#e9c468", "fill-opacity": 0.16 },
       });
 
       map.addLayer({
         id: "draw-outline",
         type: "line",
         source: DRAW_SOURCE_ID,
-        paint: { "line-color": "#3da9fc", "line-width": 2 },
+        paint: { "line-color": "#e9c468", "line-width": 2 },
       });
 
       try {
@@ -106,7 +106,16 @@ export function AoiDrawMap({ onGeometryChange, initialGeometry = null, heightCla
 
         const draw = new TerraDrawCtor({
           adapter,
-          modes: [new SelectMode(), new PolygonMode()],
+          modes: [
+            new SelectMode({
+              flags: {
+                polygon: {
+                  feature: { draggable: true, coordinates: { midpoints: true, draggable: true, deletable: true } },
+                },
+              },
+            }),
+            new PolygonMode(),
+          ],
         });
 
         draw.start();
@@ -122,9 +131,8 @@ export function AoiDrawMap({ onGeometryChange, initialGeometry = null, heightCla
           setGeometry((polygon as GeoJsonPolygon | undefined) ?? null);
         };
 
+        // "finish" fires when a shape is closed and after every edit, so half-drawn shapes are never used.
         draw.on("finish", syncFromSnapshot);
-        draw.on("change", syncFromSnapshot);
-        draw.on("delete", syncFromSnapshot);
       } catch {
         setDrawError("AOI drawing tools unavailable in this environment.");
       }

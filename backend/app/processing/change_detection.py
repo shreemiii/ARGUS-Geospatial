@@ -13,12 +13,21 @@ from rasterio.enums import Resampling
 from rasterio.features import geometry_mask, sieve
 from rasterio.warp import reproject, transform_geom
 
-from app.processing.sentinel2 import NODATA_VALUE, PREVIEW_MAX_DIMENSION, resize_preview_image
+from app.processing.sentinel2 import CONTINUOUS_BAND_KEYS, NODATA_VALUE, PREVIEW_MAX_DIMENSION, resize_preview_image
 
 logger = logging.getLogger(__name__)
 
 NDVI_EPSILON = 1e-6
 DEFAULT_SCORE_THRESHOLD = 0.30
+
+# Scores are scaled to the spread of values inside the area. Without a floor, a scene where nothing
+# happened would have its noise stretched to the full range and reported as change.
+MINIMUM_NDVI_SPAN = 0.30
+MINIMUM_SPECTRAL_SPAN = 0.08
+
+# Open water in both scenes: waves and sun glint change the signal, not the surface.
+WATER_NDWI_THRESHOLD = 0.0
+WATER_NIR_MAXIMUM = 0.12
 
 
 class ChangeDetectionError(Exception):
@@ -81,12 +90,13 @@ def _extract_resolution(dataset: rasterio.DatasetReader) -> tuple[float, float]:
 def _read_multispectral(path: Path) -> tuple[np.ndarray, RasterGrid, float]:
     try:
         with rasterio.open(path) as dataset:
-            if dataset.count != 4:
-                raise ChangeDetectionError(f"Expected 4-band multispectral raster at {path}")
+            if dataset.count < len(CONTINUOUS_BAND_KEYS):
+                raise ChangeDetectionError(f"Expected at least 4 bands in multispectral raster at {path}")
             if dataset.crs is None:
                 raise ChangeDetectionError(f"Missing CRS in multispectral raster {path}")
 
-            stack = dataset.read(out_dtype=np.float32)
+            # Change scoring uses the four 10 m bands, which are always written first.
+            stack = dataset.read(list(range(1, len(CONTINUOUS_BAND_KEYS) + 1)), out_dtype=np.float32)
             nodata = float(dataset.nodata) if dataset.nodata is not None else NODATA_VALUE
             grid = RasterGrid(
                 crs=dataset.crs.to_string(),
@@ -203,7 +213,20 @@ def _compute_ndvi(red: np.ndarray, nir: np.ndarray) -> np.ndarray:
     return ndvi
 
 
-def _robust_normalize(metric: np.ndarray, valid_mask: np.ndarray) -> tuple[np.ndarray, dict[str, float]]:
+def _stable_water_mask(before_stack: np.ndarray, after_stack: np.ndarray) -> np.ndarray:
+    def is_water(stack: np.ndarray) -> np.ndarray:
+        green, nir = stack[1], stack[3]
+        return (green - nir > WATER_NDWI_THRESHOLD) & (nir < WATER_NIR_MAXIMUM)
+
+    return is_water(before_stack) & is_water(after_stack)
+
+
+def _robust_normalize(
+    metric: np.ndarray,
+    valid_mask: np.ndarray,
+    *,
+    minimum_span: float = 0.0,
+) -> tuple[np.ndarray, dict[str, float]]:
     normalized = np.zeros(metric.shape, dtype=np.float32)
     valid_values = metric[valid_mask]
     if valid_values.size == 0:
@@ -211,7 +234,7 @@ def _robust_normalize(metric: np.ndarray, valid_mask: np.ndarray) -> tuple[np.nd
 
     low, high = np.percentile(valid_values, [5, 95])
     low_value = float(low)
-    high_value = float(high)
+    high_value = max(float(high), low_value + minimum_span)
 
     if high_value <= low_value + 1e-9:
         return normalized, {"p05": low_value, "p95": high_value}
@@ -421,8 +444,12 @@ def run_change_detection(
         np.float32
     )
 
-    ndvi_score, ndvi_norm_stats = _robust_normalize(abs_delta_ndvi, valid_comparison_mask)
-    spectral_score, spectral_norm_stats = _robust_normalize(spectral_distance, valid_comparison_mask)
+    stable_water_mask = valid_comparison_mask & _stable_water_mask(before_stack_for_compare, after_stack)
+    land_mask = valid_comparison_mask & ~stable_water_mask
+    ndvi_score, ndvi_norm_stats = _robust_normalize(abs_delta_ndvi, land_mask, minimum_span=MINIMUM_NDVI_SPAN)
+    spectral_score, spectral_norm_stats = _robust_normalize(
+        spectral_distance, land_mask, minimum_span=MINIMUM_SPECTRAL_SPAN
+    )
 
     combined_score = (0.5 * ndvi_score + 0.5 * spectral_score).astype(np.float32)
     combined_score[~valid_comparison_mask] = 0.0
@@ -589,6 +616,7 @@ def run_change_detection(
         "mean_spectral_distance": mean_spectral_distance,
         "ndvi_score_normalization": ndvi_norm_stats,
         "spectral_score_normalization": spectral_norm_stats,
+        "stable_water_pixel_count": int(np.count_nonzero(stable_water_mask)),
         "score_percentiles": score_percentiles,
         "supporting_raster_outputs": {
             "abs_delta_ndvi": "abs_delta_ndvi.tif",
